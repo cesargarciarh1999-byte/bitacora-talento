@@ -574,7 +574,7 @@ function emptyQuestion() {
   return { id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text: '', type: 'Escala 1-10', options: '' };
 }
 
-export default function BitacoraTalento() {
+export default function BitacoraTalento({ onSignOut }) {
   const [activeRole, setActiveRole] = useState('Administrador');
   const canEdit = activeRole === 'Administrador';
   const [view, setView] = useState('dashboard');
@@ -766,6 +766,16 @@ export default function BitacoraTalento() {
             ))}
           </div>
           {!canEdit && <p className="text-[10px] px-1 leading-snug" style={{ color: 'rgba(255,255,255,0.4)' }}>Modo de solo lectura: puedes navegar y ver todo, pero no enviar, crear ni eliminar nada.</p>}
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-left sidebar-item mt-3"
+              style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.6)' }}
+            >
+              Cerrar sesión
+            </button>
+          )}
         </div>
       </aside>
 
