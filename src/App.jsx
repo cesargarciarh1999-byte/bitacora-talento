@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import BitacoraTalento from './BitacoraTalento.jsx';
 import Login from './Login.jsx';
+import Responder from './Responder.jsx';
 
 const GRADIENT_DARK = 'linear-gradient(160deg, #12232e 0%, #203647 100%)';
 
@@ -9,7 +10,12 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const path = window.location.pathname;
+  const responderMatch = path.match(/^\/responder\/(.+)$/);
+
   useEffect(() => {
+    if (responderMatch) return;
+
     supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
       setSession(currentSession);
       setLoading(false);
@@ -21,6 +27,10 @@ export default function App() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  if (responderMatch) {
+    return <Responder token={responderMatch[1]} />;
+  }
 
   const handleSignOut = () => {
     supabase.auth.signOut();

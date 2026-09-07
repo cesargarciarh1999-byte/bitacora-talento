@@ -1,0 +1,22 @@
+
+[functions.sync-empleados]
+enabled = true
+verify_jwt = false
+import_map = "./functions/sync-empleados/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/sync-empleados/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/sync-empleados/*.html" ]
+
+[functions.responder-encuesta]
+enabled = true
+verify_jwt = false
+import_map = "./functions/responder-encuesta/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/responder-encuesta/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/responder-encuesta/*.html" ]

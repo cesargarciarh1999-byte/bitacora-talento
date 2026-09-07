@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { supabase } from './supabaseClient';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -43,20 +44,6 @@ const AREAS = [
   { id: 'Operaciones', departamentos: ['Logística', 'Atención al cliente'] },
 ];
 const AREA_AXIS_COLORS = { Comercial: COLORS.warning, 'Tecnología': COLORS.primary, Operaciones: COLORS.success };
-
-const EMPLOYEES = [
-  { id: 1, name: 'Camila Rojas', area: 'Comercial', departamento: 'Ventas', initials: 'CR', potencial: 8.2 },
-  { id: 2, name: 'Andrés Peña', area: 'Comercial', departamento: 'Ventas', initials: 'AP', potencial: 5.4 },
-  { id: 3, name: 'Valentina Ruiz', area: 'Tecnología', departamento: 'Desarrollo', initials: 'VR', potencial: 9.0 },
-  { id: 4, name: 'Diego Salinas', area: 'Tecnología', departamento: 'Desarrollo', initials: 'DS', potencial: 4.1 },
-  { id: 5, name: 'Mariana Cobos', area: 'Tecnología', departamento: 'Soporte', initials: 'MC', potencial: 6.8 },
-  { id: 6, name: 'Julián Torres', area: 'Operaciones', departamento: 'Logística', initials: 'JT', potencial: 7.5 },
-  { id: 7, name: 'Renata Vidal', area: 'Operaciones', departamento: 'Atención al cliente', initials: 'RV', potencial: 5.9 },
-  { id: 8, name: 'Bruno Estrada', area: 'Comercial', departamento: 'Marketing', initials: 'BE', potencial: 8.6 },
-  { id: 9, name: 'Sofía Lara', area: 'Tecnología', departamento: 'Desarrollo', initials: 'SL', potencial: 3.5 },
-  { id: 10, name: 'Marco Iglesias', area: 'Operaciones', departamento: 'Logística', initials: 'MI', potencial: 6.2 },
-];
-
 function seededScores(seed) {
   const scores = {};
   let s = seed;
@@ -576,6 +563,46 @@ function emptyQuestion() {
 
 export default function BitacoraTalento({ onSignOut }) {
   const [activeRole, setActiveRole] = useState('Administrador');
+  const [EMPLOYEES, setEMPLOYEES] = useState([]);
+  const [cargandoColaboradores, setCargandoColaboradores] = useState(true);
+  const [empresasDisponibles, setEmpresasDisponibles] = useState([]);
+  const [activeEmpresaIds, setActiveEmpresaIds] = useState([]);
+
+  useEffect(() => {
+    supabase.from('empresas').select('id, nombre').then(({ data }) => {
+      if (data) {
+        setEmpresasDisponibles(data);
+        setActiveEmpresaIds(data.map((e) => e.id));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeEmpresaIds.length === 0) { setEMPLOYEES([]); setCargandoColaboradores(false); return; }
+    setCargandoColaboradores(true);
+    supabase
+      .from('colaboradores')
+      .select('id, nombre, potencial, departamentos(nombre, areas(nombre))')
+      .in('empresa_id', activeEmpresaIds)
+      .then(({ data, error }) => {
+        if (error) { console.error(error); setEMPLOYEES([]); setCargandoColaboradores(false); return; }
+        const mapeados = (data || []).map((c) => {
+          const partes = c.nombre.trim().split(' ');
+          const iniciales = ((partes[0]?.[0] || '') + (partes[1]?.[0] || '')).toUpperCase();
+          return {
+            id: c.id,
+            name: c.nombre,
+            area: c.departamentos?.areas?.nombre || 'Sin área',
+            departamento: c.departamentos?.nombre || 'Sin departamento',
+            initials: iniciales,
+            potencial: c.potencial ?? 5,
+          };
+        });
+        setEMPLOYEES(mapeados);
+        setCargandoColaboradores(false);
+      });
+  }, [activeEmpresaIds]);
+  useEffect(() => { if (EMPLOYEES.length > 0 && !EMPLOYEES.some((e) => e.id === selectedEmployeeId)) { setSelectedEmployeeId(EMPLOYEES[0].id); } }, [EMPLOYEES]); 
   const canEdit = activeRole === 'Administrador';
   const [view, setView] = useState('dashboard');
   const [evaluationsTab, setEvaluationsTab] = useState('desempeno');
@@ -585,7 +612,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [selectedArea, setSelectedArea] = useState(null);
   const [selectedDept, setSelectedDept] = useState(null);
   const [evaluations, setEvaluations] = useState(initialEvaluations);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState(EMPLOYEES[0].id);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [climaConfirmation, setClimaConfirmation] = useState(null);
   const [surveys, setSurveys] = useState(INITIAL_SURVEYS);
@@ -594,7 +621,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
   const [previewMode, setPreviewMode] = useState('preview');
   const [respondingEvalId, setRespondingEvalId] = useState(null);
-  const [form, setForm] = useState({ employeeId: EMPLOYEES[0].id, type: 'Autoevaluación', dueDate: '', competencies: Object.fromEntries(COMPETENCIES.map((c) => [c, true])) });
+  const [form, setForm] = useState({ employeeId: null, type: 'Autoevaluación', dueDate: '', competencies: Object.fromEntries(COMPETENCIES.map((c) => [c, true])) });
   const [climaForm, setClimaForm] = useState({ area: 'Toda la empresa', dueDate: '' });
   const [chartView, setChartView] = useState('dispersion');
   const [insightIndex, setInsightIndex] = useState(0);
@@ -664,7 +691,7 @@ export default function BitacoraTalento({ onSignOut }) {
 
   const recentEvaluations = useMemo(() => [...evaluations].sort((a, b) => (a.sentDate < b.sentDate ? 1 : -1)).slice(0, 6), [evaluations]);
 
-  const selectedEmployee = EMPLOYEES.find((e) => e.id === selectedEmployeeId);
+  const selectedEmployee = EMPLOYEES.find((e) => e.id === selectedEmployeeId) || { initials: '', name: 'Cargando...', area: '', departamento: '' };
   const employeeEvals = useMemo(() => evaluations.filter((e) => e.employeeId === selectedEmployeeId).sort((a, b) => (a.sentDate < b.sentDate ? 1 : -1)), [evaluations, selectedEmployeeId]);
   const latestScored = employeeEvals.find((e) => e.scores);
   const radarData = latestScored ? COMPETENCIES.map((c) => ({ competencia: c.split(' ')[0], valor: latestScored.scores[c] })) : [];
@@ -756,6 +783,24 @@ export default function BitacoraTalento({ onSignOut }) {
           })}
         </nav>
         <div className="hidden md:block mt-auto p-4">
+        <p className="text-[10px] font-bold uppercase mb-2 px-1" style={{ color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em' }}>Empresas activas</p>
+          <div className="flex flex-col gap-1.5 mb-4">
+            {cargandoColaboradores && <p className="text-[10px] px-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Cargando...</p>}
+            {empresasDisponibles.map((emp) => {
+              const activa = activeEmpresaIds.includes(emp.id);
+              return (
+                <button
+                  key={emp.id}
+                  onClick={() => setActiveEmpresaIds((prev) => (activa ? prev.filter((id) => id !== emp.id) : [...prev, emp.id]))}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left ${activa ? 'nav-hover' : 'sidebar-item'}`}
+                  style={{ background: activa ? GRADIENT : 'rgba(255,255,255,0.06)', color: activa ? '#fff' : 'rgba(255,255,255,0.6)' }}
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activa ? '#fff' : 'rgba(255,255,255,0.3)' }} />
+                  {emp.nombre}
+                </button>
+              );
+            })}
+          </div>
           <p className="text-[10px] font-bold uppercase mb-2 px-1" style={{ color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em' }}>Viendo como</p>
           <div className="flex flex-col gap-1.5 mb-3">
             {ROLE_OPTIONS.map((r) => (
