@@ -615,6 +615,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [climaConfirmation, setClimaConfirmation] = useState(null);
+  const [climaLink, setClimaLink] = useState('');
   const [surveys, setSurveys] = useState(INITIAL_SURVEYS);
   const [builderMode, setBuilderMode] = useState('lista');
   const [draft, setDraft] = useState({ title: '', type: 'Evaluación de desempeño', description: '', questions: [emptyQuestion()] });
@@ -622,7 +623,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [previewMode, setPreviewMode] = useState('preview');
   const [respondingEvalId, setRespondingEvalId] = useState(null);
   const [form, setForm] = useState({ employeeId: null, type: 'Autoevaluación', dueDate: '', competencies: Object.fromEntries(COMPETENCIES.map((c) => [c, true])) });
-  const [climaForm, setClimaForm] = useState({ area: 'Toda la empresa', dueDate: '' });
+  const [climaForm, setClimaForm] = useState({ area: '', dueDate: '' });
   const [chartView, setChartView] = useState('dispersion');
   const [insightIndex, setInsightIndex] = useState(0);
 
@@ -711,14 +712,37 @@ export default function BitacoraTalento({ onSignOut }) {
     if (!form.dueDate) return;
     const newEval = { id: Math.max(...evaluations.map((ev) => ev.id)) + 1, employeeId: Number(form.employeeId), type: form.type, sentDate: new Date().toISOString().slice(0, 10), dueDate: form.dueDate, status: 'Pendiente', scores: null };
     setEvaluations((prev) => [newEval, ...prev]);
-    const emp = EMPLOYEES.find((e2) => e2.id === newEval.employeeId);
+    const emp = EMPLOYEES.find((e2) => e2.id === newEval.employeeId) || { name: '', initials: '', area: '', departamento: '' };
     setConfirmation(`Evaluación enviada a ${emp.name}.`);
     setForm((f) => ({ ...f, dueDate: '' }));
   }
-  function handleClimaSubmit(e) {
+  async function handleClimaSubmit(e) {
     e.preventDefault();
-    if (!climaForm.dueDate) return;
-    setClimaConfirmation(`Encuesta de clima enviada a: ${climaForm.area}.`);
+    if (!climaForm.dueDate || !climaForm.area) return;
+    setClimaConfirmation(null);
+    setClimaLink('');
+    const { data: encuesta, error: encuestaError } = await supabase
+      .from('encuestas')
+      .select('id, empresa_id')
+      .eq('tipo', 'Clima laboral')
+      .eq('empresa_id', climaForm.area)
+      .maybeSingle();
+    if (encuestaError || !encuesta) {
+      setClimaConfirmation('Esta empresa aún no tiene una encuesta de clima configurada.');
+      return;
+    }
+    const { data: envio, error: envioError } = await supabase
+      .from('envios')
+      .insert({ empresa_id: encuesta.empresa_id, encuesta_id: encuesta.id, colaborador_id: null, estado: 'Pendiente', fecha_limite: climaForm.dueDate })
+      .select()
+      .single();
+    if (envioError || !envio) {
+      setClimaConfirmation('No se pudo generar el enlace. Intenta de nuevo.');
+      return;
+    }
+    const link = `${window.location.origin}/responder/${envio.token}`;
+    setClimaLink(link);
+    setClimaConfirmation('Enlace generado correctamente.');
     setClimaForm((f) => ({ ...f, dueDate: '' }));
   }
   function addQuestion() { setDraft((d) => ({ ...d, questions: [...d.questions, emptyQuestion()] })); }
@@ -952,7 +976,7 @@ export default function BitacoraTalento({ onSignOut }) {
                     </thead>
                     <tbody>
                       {[...evaluations].sort((a, b) => (a.sentDate < b.sentDate ? 1 : -1)).map((ev) => {
-                        const emp = EMPLOYEES.find((e) => e.id === ev.employeeId);
+                        const emp = EMPLOYEES.find((e) => e.id === ev.employeeId) || { name: 'Colaborador no encontrado', initials: '', area: '', departamento: '' };
                         return (
                           <tr key={ev.id}>
                             <td className="px-5 py-3 font-semibold">{emp.name}</td>
@@ -995,13 +1019,23 @@ export default function BitacoraTalento({ onSignOut }) {
                     <p className="text-sm font-bold mb-4">Enviar encuesta de clima</p>
                     <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Alcance</label>
                     <select className="w-full mb-4 px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} value={climaForm.area} onChange={(e) => setClimaForm((f) => ({ ...f, area: e.target.value }))}>
-                      <option>Toda la empresa</option>
-                      {AREAS.map((a) => <option key={a.id}>{a.id}</option>)}
+                    <option value="">Selecciona una empresa</option>
+                    {empresasDisponibles.map((emp) => <option key={emp.id} value={emp.id}>{emp.nombre}</option>)}
                     </select>
                     <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Fecha límite</label>
                     <input type="date" required className="w-full mb-4 px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} value={climaForm.dueDate} onChange={(e) => setClimaForm((f) => ({ ...f, dueDate: e.target.value }))} />
                     <GradientButton type="submit" Icon={Send} full>Enviar encuesta</GradientButton>
-                    {climaConfirmation && <p className="mt-3 text-sm px-3 py-2 rounded-xl" style={{ backgroundColor: COLORS.successSoft, color: COLORS.success }}>{climaConfirmation}</p>}
+                    {climaConfirmation && (
+                      <div className="mt-3 text-sm px-3 py-2 rounded-xl" style={{ backgroundColor: COLORS.successSoft, color: COLORS.success }}>
+                        <p>{climaConfirmation}</p>
+                        {climaLink && (
+                          <div className="flex items-center gap-2 mt-2">
+                            <input readOnly value={climaLink} className="flex-1 px-2 py-1.5 rounded-lg text-xs" style={{ backgroundColor: '#fff', color: COLORS.text, border: 'none' }} />
+                            <button type="button" onClick={() => navigator.clipboard.writeText(climaLink)} className="text-xs font-bold px-3 py-1.5 rounded-lg text-white shrink-0" style={{ background: GRADIENT }}>Copiar</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </form>
                 ) : (
                   <div className="max-w-md rounded-2xl p-5 h-fit flex items-center" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
