@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
 
       const { data: envio, error: envioError } = await supabase
         .from("envios")
-        .select("id, empresa_id, estado, fecha_limite, encuestas(anonima)")
+        .select("id, empresa_id, encuesta_id, estado, fecha_limite, encuestas(anonima)")
         .eq("token", token)
         .maybeSingle();
 
@@ -84,6 +84,18 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: "Esta evaluación ya fue respondida" }, 410);
       }
 
+      const { data: preguntasValidas, error: preguntasError } = await supabase
+      .from("preguntas")
+      .select("id")
+      .eq("encuesta_id", envio.encuesta_id);
+
+    if (preguntasError) return json({ ok: false, error: preguntasError.message }, 500);
+
+    const idsValidos = new Set((preguntasValidas ?? []).map((p) => p.id));
+    const todasValidas = respuestas.every((r: { pregunta_id: string }) => idsValidos.has(r.pregunta_id));
+    if (!todasValidas) {
+      return json({ ok: false, error: "Alguna de las preguntas no corresponde a esta encuesta" }, 400);
+    }
       const grupo = crypto.randomUUID();
       const filas = respuestas.map((r: { pregunta_id: string; valor: string | number }) => ({
         empresa_id: envio.empresa_id,

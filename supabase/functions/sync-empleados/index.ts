@@ -174,7 +174,18 @@ async function sincronizar(filas: FilaFuente[], origen: string) {
   return resultado;
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const jwt = authHeader.replace("Bearer ", "");
+  const anonClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!);
+  const { data: { user } } = await anonClient.auth.getUser(jwt);
+  if (!user) {
+    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
+  const { data: perfil } = await supabase.from("usuarios").select("rol").eq("id", user.id).maybeSingle();
+  if (!perfil || perfil.rol !== "Administrador") {
+    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 403, headers: { "Content-Type": "application/json" } });
+  }
   try {
     const filas = await leerDesdeGoogleSheets();
     const resultado = await sincronizar(filas, "google_sheets");
