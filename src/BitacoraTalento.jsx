@@ -10,7 +10,7 @@ import {
   CircleCheck, Clock, AlertTriangle, Users, TrendingUp,
   ChevronLeft, Grid3x3, Waves, Building2, BarChart2,
   Plus, Trash2, Eye, X, ArrowLeft, ArrowRight, Shield,
-  HeartPulse, Activity, ShieldAlert,
+  HeartPulse, Activity, ShieldAlert, ChevronDown,
 } from 'lucide-react';
 
 const COLORS = {
@@ -237,6 +237,7 @@ const INITIAL_SURVEYS = [
 ];
 
 const TIPO_DB_A_UI = { 'Likert 5 puntos': 'Likert (5 puntos)' };
+const TIPO_UI_A_DB = { 'Likert (5 puntos)': 'Likert 5 puntos' };
 function mapEncuesta(e) {
   return {
     id: e.id,
@@ -581,7 +582,7 @@ function SurveyPreview({ survey, onClose, onSubmit, mode = 'preview' }) {
 }
 
 function emptyQuestion() {
-  return { id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text: '', type: 'Escala 1-10', options: '' };
+  return { id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text: '', type: 'Escala 1-10', options: '', dimension: '' };
 }
 
 export default function BitacoraTalento({ onSignOut }) {
@@ -641,8 +642,12 @@ export default function BitacoraTalento({ onSignOut }) {
   const [climaLink, setClimaLink] = useState('');
   const [surveys, setSurveys] = useState([]);
   const [cargandoEncuestas, setCargandoEncuestas] = useState(true);
+  const [recargaEncuestas, setRecargaEncuestas] = useState(0);
+  const [guardandoEncuesta, setGuardandoEncuesta] = useState(false);
+  const [errorEncuesta, setErrorEncuesta] = useState(null);
+  const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
   const [builderMode, setBuilderMode] = useState('lista');
-  const [draft, setDraft] = useState({ title: '', type: 'Evaluación de desempeño', description: '', questions: [emptyQuestion()] });
+  const [draft, setDraft] = useState({ title: '', type: 'Evaluación de desempeño', description: '', empresaId: '', anonima: false, questions: [emptyQuestion()] });
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
   const [previewMode, setPreviewMode] = useState('preview');
   const [respondingEvalId, setRespondingEvalId] = useState(null);
@@ -664,7 +669,7 @@ export default function BitacoraTalento({ onSignOut }) {
         setSurveys((data || []).map(mapEncuesta));
         setCargandoEncuestas(false);
       });
-  }, [activeEmpresaIds]);
+  }, [activeEmpresaIds, recargaEncuestas]);
 
   useEffect(() => {
     const id = setInterval(() => setChartView((v) => (v === 'dispersion' ? 'barras' : 'dispersion')), 4500);
@@ -765,6 +770,8 @@ export default function BitacoraTalento({ onSignOut }) {
       .select('id, empresa_id')
       .eq('tipo', 'Clima laboral')
       .eq('empresa_id', climaForm.area)
+      .order('creado_en', { ascending: true })
+      .limit(1)
       .maybeSingle();
     if (encuestaError || !encuesta) {
       setClimaConfirmation('Esta empresa aún no tiene una encuesta de clima configurada.');
@@ -787,18 +794,72 @@ export default function BitacoraTalento({ onSignOut }) {
   function addQuestion() { setDraft((d) => ({ ...d, questions: [...d.questions, emptyQuestion()] })); }
   function removeQuestion(id) { setDraft((d) => ({ ...d, questions: d.questions.filter((q) => q.id !== id) })); }
   function updateQuestion(id, field, value) { setDraft((d) => ({ ...d, questions: d.questions.map((q) => (q.id === id ? { ...q, [field]: value } : q)) })); }
-  function handleCreateSurvey(e) {
+  function abrirNuevaEncuesta() {
+    setErrorEncuesta(null);
+    setDraft((d) => ({ ...d, empresaId: d.empresaId || activeEmpresaIds[0] || empresasDisponibles[0]?.id || '' }));
+    setBuilderMode('form');
+  }
+  async function handleCreateSurvey(e) {
     e.preventDefault();
+    setErrorEncuesta(null);
     const validQuestions = draft.questions.filter((q) => q.text.trim());
-    if (!draft.title.trim() || validQuestions.length === 0) return;
-    const newSurvey = {
-      id: Math.max(...surveys.map((s) => s.id), 0) + 1,
-      title: draft.title, type: draft.type, description: draft.description,
-      questions: validQuestions.map((q) => ({ id: q.id, text: q.text, type: q.type, options: q.type === 'Opción múltiple' ? q.options.split(',').map((o) => o.trim()).filter(Boolean) : undefined })),
-    };
-    setSurveys((prev) => [newSurvey, ...prev]);
-    setDraft({ title: '', type: 'Evaluación de desempeño', description: '', questions: [emptyQuestion()] });
+    if (!draft.title.trim()) { setErrorEncuesta('Escribe un título.'); return; }
+    if (!draft.empresaId) { setErrorEncuesta('Selecciona la empresa.'); return; }
+    if (validQuestions.length === 0) { setErrorEncuesta('Agrega al menos una pregunta.'); return; }
+    setGuardandoEncuesta(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: encuesta, error } = await supabase
+      .from('encuestas')
+      .insert({
+        empresa_id: draft.empresaId,
+        titulo: draft.title.trim(),
+        tipo: draft.type,
+        descripcion: draft.description.trim() || null,
+        anonima: draft.anonima,
+        creado_por: user?.id ?? null,
+      })
+      .select('id')
+      .single();
+    if (error || !encuesta) {
+      console.error(error);
+      setErrorEncuesta('No se pudo guardar la encuesta. Intenta de nuevo.');
+      setGuardandoEncuesta(false);
+      return;
+    }
+    const filas = validQuestions.map((q, i) => ({
+      empresa_id: draft.empresaId,
+      encuesta_id: encuesta.id,
+      texto: q.text.trim(),
+      tipo_respuesta: TIPO_UI_A_DB[q.type] || q.type,
+      opciones: q.type === 'Opción múltiple' ? q.options.split(',').map((o) => o.trim()).filter(Boolean) : null,
+      dimension: q.dimension?.trim() || null,
+      orden: i + 1,
+    }));
+    const { error: errorPreguntas } = await supabase.from('preguntas').insert(filas);
+    if (errorPreguntas) {
+      console.error(errorPreguntas);
+      await supabase.from('encuestas').delete().eq('id', encuesta.id);
+      setErrorEncuesta('No se pudieron guardar las preguntas. Intenta de nuevo.');
+      setGuardandoEncuesta(false);
+      return;
+    }
+    setGuardandoEncuesta(false);
+    setDraft({ title: '', type: 'Evaluación de desempeño', description: '', empresaId: '', anonima: false, questions: [emptyQuestion()] });
+    setRecargaEncuestas((n) => n + 1);
     setBuilderMode('lista');
+  }
+  async function handleDeleteSurvey(s) {
+    const { count, error } = await supabase.from('envios').select('id', { count: 'exact', head: true }).eq('encuesta_id', s.id);
+    if (error) { console.error(error); window.alert('No se pudo verificar la encuesta. Intenta de nuevo.'); return; }
+    if (count > 0) {
+      window.alert('Esta encuesta ya tiene links generados o respuestas, por eso no se puede eliminar. Más adelante podrás cerrarla desde su panel.');
+      return;
+    }
+    if (!window.confirm(`¿Eliminar "${s.title}"? Esta acción no se puede deshacer.`)) return;
+    const { error: errorPreguntas } = await supabase.from('preguntas').delete().eq('encuesta_id', s.id);
+    const { error: errorBorrado } = errorPreguntas ? { error: errorPreguntas } : await supabase.from('encuestas').delete().eq('id', s.id);
+    if (errorPreguntas || errorBorrado) { console.error(errorPreguntas || errorBorrado); window.alert('No se pudo eliminar la encuesta.'); }
+    setRecargaEncuestas((n) => n + 1);
   }
 
   const previewSurvey = previewSurveyId
@@ -846,8 +907,21 @@ export default function BitacoraTalento({ onSignOut }) {
           })}
         </nav>
         <div className="hidden md:block mt-auto p-4">
-        <p className="text-[10px] font-bold uppercase mb-2 px-1" style={{ color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em' }}>Empresas activas</p>
-          <div className="flex flex-col gap-1.5 mb-4">
+          <button
+            onClick={() => setMostrarEmpresas((v) => !v)}
+            className="flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-semibold mb-2 sidebar-item"
+            style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.7)' }}
+          >
+            <span>
+              Empresas:{' '}
+              {activeEmpresaIds.length === empresasDisponibles.length
+                ? 'Todas'
+                : `${activeEmpresaIds.length} de ${empresasDisponibles.length}`}
+            </span>
+            <ChevronDown size={14} style={{ transform: mostrarEmpresas ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+          </button>
+          {mostrarEmpresas && (
+          <div className="flex flex-col gap-1.5 mb-2">
             {cargandoColaboradores && <p className="text-[10px] px-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Cargando...</p>}
             {empresasDisponibles.map((emp) => {
               const activa = activeEmpresaIds.includes(emp.id);
@@ -864,6 +938,8 @@ export default function BitacoraTalento({ onSignOut }) {
               );
             })}
           </div>
+          )}
+          <div className="mb-4" />
           <p className="text-[10px] font-bold uppercase mb-2 px-1" style={{ color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em' }}>Viendo como</p>
           <div className="flex flex-col gap-1.5 mb-3">
             {ROLE_OPTIONS.map((r) => (
@@ -1088,7 +1164,7 @@ export default function BitacoraTalento({ onSignOut }) {
               <div key="crear-lista" className="q-anim">
                 <div className="flex items-center justify-between mb-4">
                   <p className="text-sm" style={{ color: COLORS.subtext }}>Plantillas de evaluaciones y encuestas creadas.</p>
-                  <GradientButton onClick={() => setBuilderMode('form')} Icon={Plus}>Nueva encuesta/evaluación</GradientButton>
+                  <GradientButton onClick={abrirNuevaEncuesta} Icon={Plus}>Nueva encuesta/evaluación</GradientButton>
                 </div>
                 {cargandoEncuestas && <p className="text-sm mb-4" style={{ color: COLORS.subtext }}>Cargando encuestas...</p>}
                 {!cargandoEncuestas && surveys.length === 0 && <p className="text-sm mb-4" style={{ color: COLORS.subtext }}>No hay encuestas para las empresas seleccionadas.</p>}
@@ -1097,7 +1173,7 @@ export default function BitacoraTalento({ onSignOut }) {
                     <div key={s.id} className="rounded-2xl p-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
                       <div className="flex items-start justify-between mb-1 gap-2">
                         <p className="font-bold">{s.title}</p>
-                        <button onClick={() => setSurveys((prev) => prev.filter((x) => x.id !== s.id))} title="Eliminar" className="shrink-0"><Trash2 size={15} style={{ color: COLORS.subtext }} /></button>
+                        <button onClick={() => handleDeleteSurvey(s)} title="Eliminar" className="shrink-0"><Trash2 size={15} style={{ color: COLORS.subtext }} /></button>
                       </div>
                       <p className="text-xs mb-2" style={{ color: COLORS.subtext }}>{s.empresaNombre ? `${s.empresaNombre} · ` : ''}{s.type} · {s.questions.length} preguntas{s.anonima ? ' · Anónima' : ''}</p>
                       <p className="text-sm mb-4" style={{ color: COLORS.text }}>{s.description}</p>
@@ -1119,10 +1195,23 @@ export default function BitacoraTalento({ onSignOut }) {
                     </div>
                     <div>
                       <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Tipo</label>
-                      <select value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }}>
+                      <select value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value, anonima: e.target.value === 'Clima laboral' ? true : d.anonima }))} className="w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }}>
                         <option>Evaluación de desempeño</option><option>Clima laboral</option><option>Otro</option>
                       </select>
                     </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Empresa</label>
+                      <select required value={draft.empresaId} onChange={(e) => setDraft((d) => ({ ...d, empresaId: e.target.value }))} className="w-full px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }}>
+                        <option value="" disabled>Selecciona una empresa</option>
+                        {empresasDisponibles.map((emp) => <option key={emp.id} value={emp.id}>{emp.nombre}</option>)}
+                      </select>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm font-semibold sm:pt-6 cursor-pointer">
+                      <input type="checkbox" checked={draft.anonima} onChange={(e) => setDraft((d) => ({ ...d, anonima: e.target.checked }))} />
+                      Respuestas anónimas
+                    </label>
                   </div>
                   <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Descripción / instrucciones</label>
                   <textarea rows={2} value={draft.description} onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Instrucciones para quien responde..." className="w-full px-3 py-2.5 rounded-xl text-sm mb-5 focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} />
@@ -1138,6 +1227,7 @@ export default function BitacoraTalento({ onSignOut }) {
                           </select>
                           <button type="button" onClick={() => removeQuestion(q.id)} className="shrink-0 pt-2"><Trash2 size={15} style={{ color: COLORS.danger }} /></button>
                         </div>
+                        <input type="text" value={q.dimension} onChange={(e) => updateQuestion(q.id, 'dimension', e.target.value)} placeholder="Dimensión (opcional): Liderazgo, Comunicación..." className="px-3 py-1.5 rounded-lg text-xs ml-6 mb-2 focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL, width: 'calc(100% - 1.5rem)' }} />
                         {q.type === 'Opción múltiple' && (
                           <input type="text" value={q.options} onChange={(e) => updateQuestion(q.id, 'options', e.target.value)} placeholder="Opciones separadas por coma: Excelente, Bueno, Regular, Malo" className="w-full px-3 py-2 rounded-lg text-sm ml-6 focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL, width: 'calc(100% - 1.5rem)' }} />
                         )}
@@ -1145,7 +1235,8 @@ export default function BitacoraTalento({ onSignOut }) {
                     ))}
                   </div>
                   <button type="button" onClick={addQuestion} className="flex items-center gap-1.5 text-sm font-bold mb-5" style={{ color: COLORS.primary }}><Plus size={15} /> Agregar pregunta</button>
-                  <GradientButton type="submit" full>Guardar encuesta/evaluación</GradientButton>
+                  {errorEncuesta && <p className="text-sm font-semibold mb-3" style={{ color: COLORS.danger }}>{errorEncuesta}</p>}
+                  <GradientButton type="submit" full>{guardandoEncuesta ? 'Guardando...' : 'Guardar encuesta/evaluación'}</GradientButton>
                 </form>
               </div>
             )}
