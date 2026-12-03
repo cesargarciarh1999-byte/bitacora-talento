@@ -5,6 +5,7 @@ import AsistenteEncuesta from './AsistenteEncuesta';
 import { VistaPreviaEncuesta } from './FormularioEncuesta';
 import PanelEncuesta, { EstadoBadge, estadoEfectivo } from './PanelEncuesta';
 import ResultadosEncuesta from './ResultadosEncuesta';
+import AnalisisEncuesta from './AnalisisEncuesta';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -628,6 +629,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
   const [panelEncuestaId, setPanelEncuestaId] = useState(null);
   const [climaResultadosId, setClimaResultadosId] = useState('');
+  const [climaVista, setClimaVista] = useState('graficas');
   const [builderMode, setBuilderMode] = useState('lista');
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
   const [previewMode, setPreviewMode] = useState('preview');
@@ -1207,8 +1209,13 @@ export default function BitacoraTalento({ onSignOut }) {
                           {encuestasClima.map((x) => <option key={x.id} value={x.id}>{x.empresaNombre} · {x.title}</option>)}
                         </select>
                         <EstadoBadge estado={estadoEfectivo(elegida)} />
+                        <div className="flex gap-2 ml-auto">
+                          <Pill active={climaVista === 'graficas'} onClick={() => setClimaVista('graficas')} Icon={BarChart2}>Gráficas</Pill>
+                          <Pill active={climaVista === 'analisis'} onClick={() => setClimaVista('analisis')} Icon={ClipboardList}>Análisis y plan de acción</Pill>
+                        </div>
                       </div>
-                      <ResultadosEncuesta key={elegida.id} encuesta={elegida} />
+                      {climaVista === 'graficas' && <ResultadosEncuesta key={elegida.id} encuesta={elegida} />}
+                      {climaVista === 'analisis' && <AnalisisEncuesta key={`a-${elegida.id}`} encuesta={elegida} />}
                     </>
                   )}
                 </div>

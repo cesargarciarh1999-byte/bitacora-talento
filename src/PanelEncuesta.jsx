@@ -8,6 +8,7 @@ import {
 import { supabase } from './supabaseClient';
 import { COLORS, GRADIENT, GRADIENT_SHADOW, NEU_RAISED, NEU_SMALL, NEU_INSET } from './tema';
 import ResultadosEncuesta from './ResultadosEncuesta';
+import AnalisisEncuesta from './AnalisisEncuesta';
 
 // Panel de información de una encuesta: ficha, link para compartir, estatus y acciones.
 
@@ -275,8 +276,8 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
 
       {aviso && <div className="rounded-xl px-4 py-3 mb-5 text-sm font-semibold flex items-center gap-2" style={{ background: COLORS.successSoft, color: COLORS.success }}><Check size={16} />{aviso}</div>}
 
-      <div className="flex gap-2 mb-5">
-        {[['resumen', 'Resumen y link'], ['resultados', 'Resultados']].map(([id, etiqueta]) => (
+      <div className="flex gap-2 mb-5 overflow-x-auto pb-1">
+        {[['resumen', 'Resumen y link'], ['resultados', 'Resultados'], ['analisis', 'Análisis y plan de acción']].map(([id, etiqueta]) => (
           <button key={id} onClick={() => setPestana(id)} className={`px-4 py-2.5 rounded-full text-sm font-semibold ${pestana === id ? 'nav-hover' : 'ghost-hover'}`}
             style={{ background: pestana === id ? GRADIENT : COLORS.base, color: pestana === id ? '#fff' : COLORS.text, boxShadow: pestana === id ? GRADIENT_SHADOW : NEU_SMALL }}>
             {etiqueta}
@@ -285,6 +286,7 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
       </div>
 
       {pestana === 'resultados' && <ResultadosEncuesta encuesta={encuesta} />}
+      {pestana === 'analisis' && <AnalisisEncuesta encuesta={{ ...encuesta, empresaNombre }} />}
 
       {pestana === 'resumen' && (
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
