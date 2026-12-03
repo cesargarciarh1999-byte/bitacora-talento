@@ -798,7 +798,7 @@ export default function BitacoraTalento({ onSignOut }) {
         .row-hover:hover { background: rgba(0,124,199,0.06) !important; }
       `}</style>
 
-      <aside className="md:w-64 w-full flex md:flex-col justify-between md:justify-start shrink-0" style={{ background: GRADIENT_DARK }}>
+      <aside className="sidebar-fija md:w-64 w-full flex md:flex-col justify-between md:justify-start shrink-0 md:sticky md:top-0 md:h-screen md:overflow-y-auto" style={{ background: GRADIENT_DARK }}>
         <div className="px-6 py-6 md:pb-3">
           <p className="font-extrabold text-xl leading-none" style={{ color: '#fff', fontFamily: "'Space Grotesk', sans-serif" }}>Bitácora</p>
           <p className="text-xs mt-1 font-semibold" style={{ color: COLORS.primaryLight, letterSpacing: '0.1em' }}>DE TALENTO</p>
@@ -855,7 +855,7 @@ export default function BitacoraTalento({ onSignOut }) {
             }}
           >
             <div style={{ overflow: 'hidden' }}>
-              <div className="flex flex-col gap-1.5 pt-2">
+              <div className="empresas-scroll flex flex-col gap-1.5 pt-2 pr-1 -mr-1" style={{ maxHeight: 'max(120px, calc(100vh - 540px))', overflowY: 'auto', overscrollBehavior: 'contain' }}>
                 {cargandoColaboradores && <p className="text-[10px] px-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Cargando...</p>}
                 {empresasDisponibles.map((emp, i) => {
                   const activa = activeEmpresaIds.includes(emp.id);

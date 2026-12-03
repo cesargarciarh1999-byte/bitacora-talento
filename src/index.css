@@ -32,3 +32,23 @@ html, body, #root {
     transition: none !important;
   }
 }
+
+/* Barras de desplazamiento discretas en la barra lateral */
+.empresas-scroll,
+.sidebar-fija {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.empresas-scroll::-webkit-scrollbar,
+.sidebar-fija::-webkit-scrollbar {
+  width: 6px;
+}
+.empresas-scroll::-webkit-scrollbar-thumb,
+.sidebar-fija::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+.empresas-scroll::-webkit-scrollbar-track,
+.sidebar-fija::-webkit-scrollbar-track {
+  background: transparent;
+}
