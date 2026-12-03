@@ -236,6 +236,29 @@ const INITIAL_SURVEYS = [
   },
 ];
 
+const TIPO_DB_A_UI = { 'Likert 5 puntos': 'Likert (5 puntos)' };
+function mapEncuesta(e) {
+  return {
+    id: e.id,
+    title: e.titulo,
+    type: e.tipo,
+    description: e.descripcion || '',
+    anonima: e.anonima,
+    creadoEn: e.creado_en,
+    empresaId: e.empresa_id,
+    empresaNombre: e.empresas?.nombre || '',
+    questions: [...(e.preguntas || [])]
+      .sort((a, b) => a.orden - b.orden)
+      .map((p) => ({
+        id: p.id,
+        text: p.texto,
+        type: TIPO_DB_A_UI[p.tipo_respuesta] || p.tipo_respuesta,
+        dimension: p.dimension,
+        options: Array.isArray(p.opciones) ? p.opciones : undefined,
+      })),
+  };
+}
+
 function overallScore(scores) {
   if (!scores) return null;
   const vals = Object.values(scores);
@@ -616,7 +639,8 @@ export default function BitacoraTalento({ onSignOut }) {
   const [confirmation, setConfirmation] = useState(null);
   const [climaConfirmation, setClimaConfirmation] = useState(null);
   const [climaLink, setClimaLink] = useState('');
-  const [surveys, setSurveys] = useState(INITIAL_SURVEYS);
+  const [surveys, setSurveys] = useState([]);
+  const [cargandoEncuestas, setCargandoEncuestas] = useState(true);
   const [builderMode, setBuilderMode] = useState('lista');
   const [draft, setDraft] = useState({ title: '', type: 'Evaluación de desempeño', description: '', questions: [emptyQuestion()] });
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
@@ -626,6 +650,21 @@ export default function BitacoraTalento({ onSignOut }) {
   const [climaForm, setClimaForm] = useState({ area: '', dueDate: '' });
   const [chartView, setChartView] = useState('dispersion');
   const [insightIndex, setInsightIndex] = useState(0);
+
+  useEffect(() => {
+    if (activeEmpresaIds.length === 0) { setSurveys([]); setCargandoEncuestas(false); return; }
+    setCargandoEncuestas(true);
+    supabase
+      .from('encuestas')
+      .select('id, titulo, tipo, descripcion, anonima, creado_en, empresa_id, empresas(nombre), preguntas(id, texto, tipo_respuesta, opciones, dimension, orden)')
+      .in('empresa_id', activeEmpresaIds)
+      .order('creado_en', { ascending: false })
+      .then(({ data, error }) => {
+        if (error) { console.error(error); setSurveys([]); setCargandoEncuestas(false); return; }
+        setSurveys((data || []).map(mapEncuesta));
+        setCargandoEncuestas(false);
+      });
+  }, [activeEmpresaIds]);
 
   useEffect(() => {
     const id = setInterval(() => setChartView((v) => (v === 'dispersion' ? 'barras' : 'dispersion')), 4500);
@@ -643,7 +682,7 @@ export default function BitacoraTalento({ onSignOut }) {
     setView('dashboard');
   }
 
-  const perfSurvey = surveys.find((s) => s.id === 2);
+  const perfSurvey = INITIAL_SURVEYS.find((s) => s.id === 2);
 
   function openPreview(surveyId) { setPreviewMode('preview'); setPreviewSurveyId(surveyId); }
   function openRespond(surveyId, evalId) { setPreviewMode('respond'); setPreviewSurveyId(surveyId); setRespondingEvalId(evalId); }
@@ -763,7 +802,7 @@ export default function BitacoraTalento({ onSignOut }) {
   }
 
   const previewSurvey = previewSurveyId
-    ? (previewMode === 'respond' ? { ...perfSurvey, title: `Evaluación de desempeño`, description: 'Responde cada competencia del 1 al 10.' } : surveys.find((s) => s.id === previewSurveyId))
+    ? (previewMode === 'respond' ? { ...perfSurvey, title: `Evaluación de desempeño`, description: 'Responde cada competencia del 1 al 10.' } : (surveys.find((s) => s.id === previewSurveyId) || INITIAL_SURVEYS.find((s) => s.id === previewSurveyId)))
     : null;
 
   return (
@@ -1051,6 +1090,8 @@ export default function BitacoraTalento({ onSignOut }) {
                   <p className="text-sm" style={{ color: COLORS.subtext }}>Plantillas de evaluaciones y encuestas creadas.</p>
                   <GradientButton onClick={() => setBuilderMode('form')} Icon={Plus}>Nueva encuesta/evaluación</GradientButton>
                 </div>
+                {cargandoEncuestas && <p className="text-sm mb-4" style={{ color: COLORS.subtext }}>Cargando encuestas...</p>}
+                {!cargandoEncuestas && surveys.length === 0 && <p className="text-sm mb-4" style={{ color: COLORS.subtext }}>No hay encuestas para las empresas seleccionadas.</p>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {surveys.map((s) => (
                     <div key={s.id} className="rounded-2xl p-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
@@ -1058,7 +1099,7 @@ export default function BitacoraTalento({ onSignOut }) {
                         <p className="font-bold">{s.title}</p>
                         <button onClick={() => setSurveys((prev) => prev.filter((x) => x.id !== s.id))} title="Eliminar" className="shrink-0"><Trash2 size={15} style={{ color: COLORS.subtext }} /></button>
                       </div>
-                      <p className="text-xs mb-2" style={{ color: COLORS.subtext }}>{s.type} · {s.questions.length} preguntas</p>
+                      <p className="text-xs mb-2" style={{ color: COLORS.subtext }}>{s.empresaNombre ? `${s.empresaNombre} · ` : ''}{s.type} · {s.questions.length} preguntas{s.anonima ? ' · Anónima' : ''}</p>
                       <p className="text-sm mb-4" style={{ color: COLORS.text }}>{s.description}</p>
                       <GhostButton onClick={() => openPreview(s.id)} Icon={Eye}>Vista previa</GhostButton>
                     </div>
