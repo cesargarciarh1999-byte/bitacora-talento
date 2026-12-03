@@ -5,3 +5,30 @@
 html, body, #root {
   height: 100%;
 }
+
+/* Selector de empresas en la barra lateral */
+.empresas-toggle {
+  transition: background 200ms ease, transform 150ms ease;
+}
+.empresas-toggle:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+.empresas-toggle:active {
+  transform: scale(0.98);
+}
+.empresas-toggle:focus-visible,
+.empresas-item:focus-visible {
+  outline: 2px solid #4da8da;
+  outline-offset: 2px;
+}
+
+/* Respeta a quien prefiere menos movimiento en su sistema */
+@media (prefers-reduced-motion: reduce) {
+  .empresas-toggle,
+  .empresas-toggle *,
+  .empresas-panel,
+  .empresas-item,
+  .empresas-item * {
+    transition: none !important;
+  }
+}

@@ -817,37 +817,90 @@ export default function BitacoraTalento({ onSignOut }) {
         </nav>
         <div className="hidden md:block mt-auto p-4">
           <button
+            type="button"
             onClick={() => setMostrarEmpresas((v) => !v)}
-            className="flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-semibold mb-2 sidebar-item"
-            style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.7)' }}
+            aria-expanded={mostrarEmpresas}
+            aria-controls="lista-empresas"
+            className="empresas-toggle flex items-center gap-2 w-full px-3 py-2.5 rounded-xl text-xs font-semibold"
+            style={{
+              background: mostrarEmpresas ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.06)',
+              color: 'rgba(255,255,255,0.8)',
+            }}
           >
-            <span>
-              Empresas:{' '}
+            <Building2 size={14} className="shrink-0" style={{ color: COLORS.primaryLight }} />
+            <span className="flex-1 text-left">Empresas</span>
+            <span
+              className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+              style={{ background: 'rgba(77,168,218,0.18)', color: COLORS.primaryLight }}
+            >
               {activeEmpresaIds.length === empresasDisponibles.length
                 ? 'Todas'
-                : `${activeEmpresaIds.length} de ${empresasDisponibles.length}`}
+                : `${activeEmpresaIds.length}/${empresasDisponibles.length}`}
             </span>
-            <ChevronDown size={14} style={{ transform: mostrarEmpresas ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+            <ChevronDown
+              size={14}
+              className="shrink-0"
+              style={{ transform: mostrarEmpresas ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+            />
           </button>
-          {mostrarEmpresas && (
-          <div className="flex flex-col gap-1.5 mb-2">
-            {cargandoColaboradores && <p className="text-[10px] px-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Cargando...</p>}
-            {empresasDisponibles.map((emp) => {
-              const activa = activeEmpresaIds.includes(emp.id);
-              return (
-                <button
-                  key={emp.id}
-                  onClick={() => setActiveEmpresaIds((prev) => (activa ? prev.filter((id) => id !== emp.id) : [...prev, emp.id]))}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left ${activa ? 'nav-hover' : 'sidebar-item'}`}
-                  style={{ background: activa ? GRADIENT : 'rgba(255,255,255,0.06)', color: activa ? '#fff' : 'rgba(255,255,255,0.6)' }}
-                >
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activa ? '#fff' : 'rgba(255,255,255,0.3)' }} />
-                  {emp.nombre}
-                </button>
-              );
-            })}
+          <div
+            id="lista-empresas"
+            className="empresas-panel"
+            aria-hidden={!mostrarEmpresas}
+            style={{
+              display: 'grid',
+              gridTemplateRows: mostrarEmpresas ? '1fr' : '0fr',
+              opacity: mostrarEmpresas ? 1 : 0,
+              transition: 'grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease',
+            }}
+          >
+            <div style={{ overflow: 'hidden' }}>
+              <div className="flex flex-col gap-1.5 pt-2">
+                {cargandoColaboradores && <p className="text-[10px] px-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Cargando...</p>}
+                {empresasDisponibles.map((emp, i) => {
+                  const activa = activeEmpresaIds.includes(emp.id);
+                  return (
+                    <button
+                      key={emp.id}
+                      type="button"
+                      tabIndex={mostrarEmpresas ? 0 : -1}
+                      onClick={() => setActiveEmpresaIds((prev) => (activa ? prev.filter((id) => id !== emp.id) : [...prev, emp.id]))}
+                      className={`empresas-item flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left ${activa ? 'nav-hover' : 'sidebar-item'}`}
+                      style={{
+                        background: activa ? GRADIENT : 'rgba(255,255,255,0.06)',
+                        color: activa ? '#fff' : 'rgba(255,255,255,0.6)',
+                        opacity: mostrarEmpresas ? 1 : 0,
+                        transform: mostrarEmpresas ? 'translateY(0)' : 'translateY(-6px)',
+                        transition: `opacity 300ms ease ${mostrarEmpresas ? 60 + i * 40 : 0}ms, transform 380ms cubic-bezier(0.22, 1, 0.36, 1) ${mostrarEmpresas ? 60 + i * 40 : 0}ms, background 200ms ease, color 200ms ease`,
+                      }}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: activa ? '#fff' : 'rgba(255,255,255,0.3)', transition: 'background-color 200ms ease' }}
+                      />
+                      <span className="flex-1">{emp.nombre}</span>
+                    </button>
+                  );
+                })}
+                {empresasDisponibles.length > 1 && activeEmpresaIds.length < empresasDisponibles.length && (
+                  <button
+                    type="button"
+                    tabIndex={mostrarEmpresas ? 0 : -1}
+                    onClick={() => setActiveEmpresaIds(empresasDisponibles.map((e) => e.id))}
+                    className="empresas-item text-[11px] font-semibold px-3 py-1.5 text-left"
+                    style={{
+                      color: COLORS.primaryLight,
+                      opacity: mostrarEmpresas ? 1 : 0,
+                      transform: mostrarEmpresas ? 'translateY(0)' : 'translateY(-6px)',
+                      transition: `opacity 300ms ease ${mostrarEmpresas ? 60 + empresasDisponibles.length * 40 : 0}ms, transform 380ms cubic-bezier(0.22, 1, 0.36, 1) ${mostrarEmpresas ? 60 + empresasDisponibles.length * 40 : 0}ms`,
+                    }}
+                  >
+                    Seleccionar todas
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-          )}
           <div className="mb-4" />
           <p className="text-[10px] font-bold uppercase mb-2 px-1" style={{ color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em' }}>Viendo como</p>
           <div className="flex flex-col gap-1.5 mb-3">
