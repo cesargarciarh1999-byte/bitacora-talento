@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { COLORS, GRADIENT, GRADIENT_SHADOW, NEU_RAISED, NEU_SMALL, NEU_INSET } from './tema';
+import ResultadosEncuesta from './ResultadosEncuesta';
 
 // Panel de información de una encuesta: ficha, link para compartir, estatus y acciones.
 
@@ -85,6 +86,8 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
   const [meta, setMeta] = useState(encuesta.metaParticipacion || 70);
   const [empresaDestino, setEmpresaDestino] = useState('');
   const [aviso, setAviso] = useState(null);
+  const [pestana, setPestana] = useState('resumen');
+  const [desde, setDesde] = useState(encuesta.resultadosDesde ? encuesta.resultadosDesde.slice(0, 10) : '');
 
   const estado = estadoEfectivo(encuesta);
   const link = envio ? `${window.location.origin}/responder/${envio.token}` : '';
@@ -163,6 +166,11 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
   async function guardarFecha() {
     if (fechaLimite && fechaLimite < hoyISO()) { window.alert('La fecha límite no puede ser anterior a hoy.'); return; }
     await actualizarEncuesta({ fecha_limite: fechaLimite || null }, fechaLimite ? `Fecha límite: ${fechaLarga(fechaLimite)}.` : 'Se quitó la fecha límite.');
+  }
+  async function guardarDesde() {
+    const valor = desde ? new Date(`${desde}T00:00:00-06:00`).toISOString() : null;
+    await actualizarEncuesta({ resultados_desde: valor }, desde ? `Solo cuentan las respuestas desde el ${fechaLarga(desde)}.` : 'Se cuentan todas las respuestas.');
+    cargar();
   }
   async function guardarMeta() {
     const n = Math.max(1, Math.min(100, parseInt(meta, 10) || 70));
@@ -267,6 +275,18 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
 
       {aviso && <div className="rounded-xl px-4 py-3 mb-5 text-sm font-semibold flex items-center gap-2" style={{ background: COLORS.successSoft, color: COLORS.success }}><Check size={16} />{aviso}</div>}
 
+      <div className="flex gap-2 mb-5">
+        {[['resumen', 'Resumen y link'], ['resultados', 'Resultados']].map(([id, etiqueta]) => (
+          <button key={id} onClick={() => setPestana(id)} className={`px-4 py-2.5 rounded-full text-sm font-semibold ${pestana === id ? 'nav-hover' : 'ghost-hover'}`}
+            style={{ background: pestana === id ? GRADIENT : COLORS.base, color: pestana === id ? '#fff' : COLORS.text, boxShadow: pestana === id ? GRADIENT_SHADOW : NEU_SMALL }}>
+            {etiqueta}
+          </button>
+        ))}
+      </div>
+
+      {pestana === 'resultados' && <ResultadosEncuesta encuesta={encuesta} />}
+
+      {pestana === 'resumen' && (
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         {/* Columna izquierda: estatus */}
         <div className="lg:col-span-3 flex flex-col gap-5">
@@ -293,6 +313,11 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
                   </div>
                 )}
 
+                {resumen?.excluidas > 0 && (
+                  <p className="text-xs rounded-xl px-3 py-2 mb-4" style={{ boxShadow: NEU_INSET, color: COLORS.subtext }}>
+                    {resumen.excluidas} {resumen.excluidas === 1 ? 'respuesta anterior' : 'respuestas anteriores'} al {fechaLarga(encuesta.resultadosDesde)} no se cuentan (configurado como prueba).
+                  </p>
+                )}
                 {encuesta.anonima && recibidas > 0 && recibidas < MIN_ANONIMATO && (
                   <p className="text-xs rounded-xl px-3 py-2 mb-4" style={{ background: COLORS.warningSoft, color: '#7a5510' }}>
                     Hay menos de {MIN_ANONIMATO} respuestas. Para cuidar el anonimato, los resultados detallados se mostrarán a partir de {MIN_ANONIMATO}.
@@ -373,7 +398,8 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
           </Tarjeta>
 
           <Tarjeta titulo="Resultados" Icon={BarChart2}>
-            <p className="text-sm" style={{ color: COLORS.subtext }}>Las gráficas y el análisis de esta encuesta llegan en los siguientes pasos.</p>
+            <p className="text-sm mb-3" style={{ color: COLORS.subtext }}>Índice de clima, dimensiones con semáforo, fortalezas, oportunidades, mapa de calor por área y comentarios.</p>
+            <Boton onClick={() => setPestana('resultados')} Icon={BarChart2} principal>Ver resultados</Boton>
           </Tarjeta>
         </div>
 
@@ -426,6 +452,12 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
                 <input type="number" min={1} max={100} value={meta} onChange={(e) => setMeta(e.target.value)} className="flex-1 min-w-0 px-3 py-2 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} />
                 <Boton onClick={guardarMeta} disabled={trabajando || Number(meta) === (encuesta.metaParticipacion || 70)}>Guardar</Boton>
               </div>
+              <label className="block text-xs font-bold uppercase mb-1.5 mt-4" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Contar respuestas desde</label>
+              <div className="flex gap-2">
+                <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="flex-1 min-w-0 px-3 py-2 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} />
+                <Boton onClick={guardarDesde} disabled={trabajando || desde === (encuesta.resultadosDesde ? encuesta.resultadosDesde.slice(0, 10) : '')}>Guardar</Boton>
+              </div>
+              <p className="text-[11px] mt-1" style={{ color: COLORS.subtext }}>Sirve para dejar fuera respuestas de prueba sin borrarlas. Déjalo vacío para contar todas.</p>
             </Tarjeta>
           )}
 
@@ -450,6 +482,7 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { COLORS, GRADIENT, GRADIENT_DARK, NEU_RAISED, NEU_SMALL, NEU_INSET, GRAD
 import AsistenteEncuesta from './AsistenteEncuesta';
 import { VistaPreviaEncuesta } from './FormularioEncuesta';
 import PanelEncuesta, { EstadoBadge, estadoEfectivo } from './PanelEncuesta';
+import ResultadosEncuesta from './ResultadosEncuesta';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -230,6 +231,7 @@ function mapEncuesta(e) {
     estado: e.estado || 'Borrador',
     fechaLimite: e.fecha_limite || null,
     metaParticipacion: e.meta_participacion || 70,
+    resultadosDesde: e.resultados_desde || null,
     creadoEn: e.creado_en,
     empresaId: e.empresa_id,
     empresaNombre: e.empresas?.nombre || '',
@@ -625,6 +627,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [recargaEncuestas, setRecargaEncuestas] = useState(0);
   const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
   const [panelEncuestaId, setPanelEncuestaId] = useState(null);
+  const [climaResultadosId, setClimaResultadosId] = useState('');
   const [builderMode, setBuilderMode] = useState('lista');
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
   const [previewMode, setPreviewMode] = useState('preview');
@@ -638,7 +641,7 @@ export default function BitacoraTalento({ onSignOut }) {
     setCargandoEncuestas(true);
     supabase
       .from('encuestas')
-      .select('id, titulo, tipo, descripcion, anonima, estado, fecha_limite, meta_participacion, creado_en, empresa_id, empresas(nombre), preguntas(id, texto, tipo_respuesta, opciones, dimension, orden)')
+      .select('id, titulo, tipo, descripcion, anonima, estado, fecha_limite, meta_participacion, resultados_desde, creado_en, empresa_id, empresas(nombre), preguntas(id, texto, tipo_respuesta, opciones, dimension, orden)')
       .in('empresa_id', activeEmpresaIds)
       .order('creado_en', { ascending: false })
       .then(({ data, error }) => {
@@ -1187,95 +1190,30 @@ export default function BitacoraTalento({ onSignOut }) {
               </div>
             )}
 
-            {resultadosReport === 'clima' && (
-              <div key="clima-resultados" className="q-anim">
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                  <div className="rounded-2xl p-5 col-span-2 lg:col-span-2" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
-                    <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: COLORS.subtext, letterSpacing: '0.08em' }}>Índice de clima</p>
-                    <div className="flex items-end gap-3 flex-wrap">
-                      <p className="text-3xl font-extrabold" style={{ color: COLORS.text, fontFamily: "'IBM Plex Mono', monospace" }}>
-                        {CLIMA_INDICE_ACTUAL}<span className="text-base font-medium" style={{ color: COLORS.subtext }}>%</span>
-                      </p>
-                      <span className="flex items-center gap-1 text-sm font-bold mb-1" style={{ color: COLORS.success }}>
-                        <TrendingUp size={15} strokeWidth={2.4} />
-                        +{CLIMA_INDICE_ACTUAL - CLIMA_INDICE_ANTERIOR} pts vs. trimestre anterior
-                      </span>
-                    </div>
-                  </div>
-                  <KpiCard label="Participación" value={CLIMA_PARTICIPACION} suffix="%" accent={COLORS.primary} />
-                  <KpiCard label="Encuestas activas" value={1} accent={COLORS.dark} />
+            {resultadosReport === 'clima' && (() => {
+              const encuestasClima = surveys.filter((x) => x.type === 'Clima laboral' && x.estado !== 'Borrador');
+              const elegida = encuestasClima.find((x) => x.id === climaResultadosId) || encuestasClima[0];
+              return (
+                <div key="clima" className="q-anim">
+                  {cargandoEncuestas && <p className="text-sm" style={{ color: COLORS.subtext }}>Cargando encuestas...</p>}
+                  {!cargandoEncuestas && encuestasClima.length === 0 && (
+                    <p className="text-sm" style={{ color: COLORS.subtext }}>No hay encuestas de clima activas o cerradas para las empresas seleccionadas.</p>
+                  )}
+                  {elegida && (
+                    <>
+                      <div className="flex items-center gap-3 mb-5 flex-wrap">
+                        <label className="text-xs font-bold uppercase" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Encuesta</label>
+                        <select value={elegida.id} onChange={(e) => setClimaResultadosId(e.target.value)} className="px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL }}>
+                          {encuestasClima.map((x) => <option key={x.id} value={x.id}>{x.empresaNombre} · {x.title}</option>)}
+                        </select>
+                        <EstadoBadge estado={estadoEfectivo(elegida)} />
+                      </div>
+                      <ResultadosEncuesta key={elegida.id} encuesta={elegida} />
+                    </>
+                  )}
                 </div>
-
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-                  {TIER_META.map((t) => (
-                    <div key={t.label} className="rounded-2xl p-4" style={{ backgroundColor: t.bg, boxShadow: NEU_SMALL }}>
-                      <p className="text-[11px] font-bold uppercase mb-1" style={{ color: t.color, letterSpacing: '0.06em' }}>{t.label}</p>
-                      <p className="text-2xl font-extrabold" style={{ color: t.color, fontFamily: "'IBM Plex Mono', monospace" }}>{CLIMA_TIER_COUNTS[t.label]}<span className="text-xs font-semibold" style={{ color: t.color }}> dimensiones</span></p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="rounded-2xl p-5 mb-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
-                  <p className="text-sm font-bold mb-1">Resultados por dimensión</p>
-                  <p className="text-xs mb-3" style={{ color: COLORS.subtext }}>Fortaleza ≥65 · Positivo 50-64 · En riesgo 30-49 · Crítico &lt;30</p>
-                  <ResponsiveContainer width="100%" height={340}>
-                    <BarChart data={[...DIMENSIONES_CLIMA].sort((a, b) => b.score - a.score)} layout="vertical" margin={{ left: 10, right: 20 }}>
-                      <CartesianGrid horizontal={false} stroke={COLORS.border} />
-                      <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fontSize: 11, fill: COLORS.subtext }} axisLine={false} tickLine={false} />
-                      <YAxis type="category" dataKey="dimension" width={160} tick={{ fontSize: 11, fill: COLORS.text }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ fontSize: 12, borderRadius: 10, border: 'none', boxShadow: NEU_SMALL }} formatter={(value) => [`${value}%`, 'Puntuación']} />
-                      <Bar dataKey="score" radius={[0, 6, 6, 0]}>
-                        {[...DIMENSIONES_CLIMA].sort((a, b) => b.score - a.score).map((d) => <Cell key={d.dimension} fill={climaTier(d.score).color} />)}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                  <div className="flex gap-4 mt-2 justify-center text-xs flex-wrap" style={{ color: COLORS.subtext }}>
-                    {TIER_META.map((t) => <span key={t.label} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: t.color }} /> {t.label}</span>)}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl p-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
-                  <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                    <div>
-                      <p className="text-sm font-bold">Satisfacción vs. compromiso por área</p>
-                      <p className="text-xs" style={{ color: COLORS.subtext }}>Mapa de respuestas anónimas — cambia de vista sola cada 4.5s, o elígela tú.</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Pill active={chartView === 'dispersion'} onClick={() => setChartView('dispersion')}>Dispersión</Pill>
-                      <Pill active={chartView === 'barras'} onClick={() => setChartView('barras')}>Barras</Pill>
-                    </div>
-                  </div>
-                  <div key={chartView} className="q-anim">
-                    {chartView === 'dispersion' ? (
-                      <ResponsiveContainer width="100%" height={300}>
-                        <ScatterChart margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
-                          <CartesianGrid stroke={COLORS.border} />
-                          <XAxis type="number" dataKey="x" name="Satisfacción" domain={[4, 10]} tick={{ fontSize: 11, fill: COLORS.subtext }} label={{ value: 'Satisfacción', position: 'insideBottom', offset: -6, fontSize: 11, fill: COLORS.subtext }} />
-                          <YAxis type="number" dataKey="y" name="Compromiso" domain={[4, 10]} tick={{ fontSize: 11, fill: COLORS.subtext }} label={{ value: 'Compromiso', angle: -90, position: 'insideLeft', fontSize: 11, fill: COLORS.subtext }} />
-                          <Tooltip cursor={{ strokeDasharray: '3 3' }} contentStyle={{ fontSize: 12, borderRadius: 10, border: 'none', boxShadow: NEU_SMALL }} formatter={(value, name) => [`${value}/10`, name === 'x' ? 'Satisfacción' : 'Compromiso']} />
-                          {CLIMA_SCATTER.map((g) => <Scatter key={g.area} name={g.area} data={g.points} fill={g.color} />)}
-                        </ScatterChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <ResponsiveContainer width="100%" height={300}>
-                        <BarChart data={CLIMA_BAR_DATA}>
-                          <CartesianGrid stroke={COLORS.border} vertical={false} />
-                          <XAxis dataKey="area" tick={{ fontSize: 12, fill: COLORS.subtext }} axisLine={{ stroke: COLORS.border }} tickLine={false} />
-                          <YAxis domain={[0, 10]} tick={{ fontSize: 12, fill: COLORS.subtext }} axisLine={false} tickLine={false} />
-                          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 10, border: 'none', boxShadow: NEU_SMALL }} formatter={(value) => `${value}/10`} />
-                          <Bar dataKey="promedio" radius={[6, 6, 0, 0]}>
-                            {CLIMA_BAR_DATA.map((d) => <Cell key={d.area} fill={AREA_AXIS_COLORS[d.area]} />)}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                  <div className="flex gap-4 mt-1 justify-center text-xs flex-wrap" style={{ color: COLORS.subtext }}>
-                    {AREAS.map((a) => <span key={a.id} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: AREA_AXIS_COLORS[a.id] }} /> {a.id}</span>)}
-                  </div>
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {(resultadosReport === 'ninebox' || resultadosReport === 'distribucion') && (
               <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
