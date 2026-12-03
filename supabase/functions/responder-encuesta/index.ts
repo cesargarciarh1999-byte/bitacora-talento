@@ -35,6 +35,16 @@ function validarEnvio(envio: any): { error: string; status: number } | null {
   return null;
 }
 
+const NO_DECIR_AREA = "Prefiero no decirlo";
+
+// Lista de áreas de la empresa para la pregunta de tipo "Área".
+async function areasDeEmpresa(empresaId: string): Promise<string[]> {
+  const { data } = await supabase.from("areas").select("nombre").eq("empresa_id", empresaId);
+  const nombres = [...new Set((data ?? []).map((a) => (a.nombre ?? "").trim()).filter(Boolean))];
+  nombres.sort((a, b) => a.localeCompare(b, "es"));
+  return [...nombres, NO_DECIR_AREA];
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -52,7 +62,7 @@ Deno.serve(async (req) => {
 
       const { data: envio, error: envioError } = await supabase
         .from("envios")
-        .select("id, estado, fecha_limite, encuesta_id, colaborador_id, encuestas(titulo, descripcion, anonima, estado, fecha_limite)")
+        .select("id, empresa_id, estado, fecha_limite, encuesta_id, colaborador_id, encuestas(titulo, descripcion, anonima, estado, fecha_limite)")
         .eq("token", token)
         .maybeSingle();
 
@@ -67,6 +77,14 @@ Deno.serve(async (req) => {
         .order("orden");
 
       if (preguntasError) return json({ ok: false, error: preguntasError.message }, 500);
+
+      // La pregunta de área se llena con las áreas actuales de la empresa.
+      if ((preguntas ?? []).some((p) => p.tipo_respuesta === "Área")) {
+        const areas = await areasDeEmpresa(envio.empresa_id);
+        for (const p of preguntas ?? []) {
+          if (p.tipo_respuesta === "Área") p.opciones = areas;
+        }
+      }
 
       return json({
         ok: true,

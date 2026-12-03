@@ -17,7 +17,9 @@ const TIPOS_PREGUNTA = [
   { valor: 'Opción múltiple', etiqueta: 'Opción múltiple', ayuda: 'El colaborador elige una de las opciones que escribas' },
   { valor: 'Sí/No', etiqueta: 'Sí / No', ayuda: 'Respuesta rápida de dos opciones' },
   { valor: 'Texto abierto', etiqueta: 'Respuesta abierta', ayuda: 'Comentarios libres; ideal al final de la encuesta' },
+  { valor: 'Área', etiqueta: 'Área del colaborador', ayuda: 'Muestra la lista de áreas de la empresa. Sirve para ver participación y resultados por área.' },
 ];
+const TEXTO_PREGUNTA_AREA = '¿A qué área perteneces?';
 const ETIQUETA_TIPO = Object.fromEntries(TIPOS_PREGUNTA.map((t) => [t.valor, t.etiqueta]));
 
 const DIMENSIONES_BASE = [
@@ -120,7 +122,9 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
   function empezarEnBlanco() {
     setPlantillaUsada(null);
     setDatos((d) => ({ ...d, titulo: '', descripcion: '' }));
-    setPreguntas([nuevaPregunta(datos.tipo)]);
+    setPreguntas(datos.tipo === 'Clima laboral'
+      ? [nuevaPregunta(datos.tipo, { texto: TEXTO_PREGUNTA_AREA, tipo_respuesta: 'Área' }), nuevaPregunta(datos.tipo)]
+      : [nuevaPregunta(datos.tipo)]);
     setPaso(1);
   }
   function empezarConPlantilla(p) {
@@ -164,6 +168,11 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
       return copia;
     });
   }
+  const incluyeArea = preguntas.some((q) => q.tipo_respuesta === 'Área');
+  function alternarArea(activar) {
+    if (activar && !incluyeArea) setPreguntas((prev) => [nuevaPregunta(datos.tipo, { texto: TEXTO_PREGUNTA_AREA, tipo_respuesta: 'Área' }), ...prev]);
+    if (!activar) setPreguntas((prev) => prev.filter((q) => q.tipo_respuesta !== 'Área'));
+  }
   function cambiarDimension(q, valor) {
     if (valor === OTRA_DIMENSION) actualizar(q.key, { escribiendoDimension: true, dimension: '' });
     else actualizar(q.key, { dimension: valor, escribiendoDimension: false });
@@ -179,6 +188,7 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
       if (preguntasValidas.length === 0) return 'Agrega al menos una pregunta.';
       const sinOpciones = preguntasValidas.findIndex((q) => q.tipo_respuesta === 'Opción múltiple' && opcionesComoLista(q.opciones).length < 2);
       if (sinOpciones >= 0) return `La pregunta ${preguntas.indexOf(preguntasValidas[sinOpciones]) + 1} es de opción múltiple y necesita al menos 2 opciones.`;
+      if (preguntasValidas.filter((q) => q.tipo_respuesta === 'Área').length > 1) return 'Solo puede haber una pregunta de área.';
     }
     return null;
   }
@@ -230,7 +240,7 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
       texto: q.texto.trim(),
       tipo_respuesta: q.tipo_respuesta,
       opciones: q.tipo_respuesta === 'Opción múltiple' ? opcionesComoLista(q.opciones) : null,
-      dimension: q.dimension.trim() || null,
+      dimension: q.tipo_respuesta === 'Área' ? null : (q.dimension.trim() || null),
       orden: i + 1,
     }));
     const { error: errPreguntas } = await supabase.from('preguntas').insert(filas);
@@ -350,6 +360,13 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
                 <span className="text-xs" style={{ color: COLORS.subtext }}>No se guarda quién respondió. Recomendado para clima laboral y riesgo psicosocial.</span>
               </span>
             </label>
+            <label className="flex items-start gap-3 rounded-xl p-3 mb-4 cursor-pointer" style={{ boxShadow: NEU_INSET }}>
+              <input type="checkbox" checked={incluyeArea} onChange={(e) => alternarArea(e.target.checked)} className="mt-1" />
+              <span>
+                <span className="text-sm font-bold block">Preguntar el área a la que pertenece</span>
+                <span className="text-xs" style={{ color: COLORS.subtext }}>Agrega al inicio "¿A qué área perteneces?" con las áreas de la empresa. Permite ver participación y resultados por área (solo grupos de 5 o más).</span>
+              </span>
+            </label>
             <label className={etiquetaCampo} style={estiloEtiqueta}>Instrucciones para quien responde (opcional)</label>
             <textarea rows={2} value={datos.descripcion} onChange={(e) => setDatos((d) => ({ ...d, descripcion: e.target.value }))} placeholder="Ej. Tus respuestas son anónimas y nos ayudan a mejorar el ambiente de trabajo." className={campo} style={estiloCampo} />
           </div>
@@ -389,7 +406,9 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
                         {ayuda && <p className="text-[11px] mt-1 px-1" style={{ color: COLORS.subtext }}>{ayuda}</p>}
                       </div>
                       <div>
-                        {q.escribiendoDimension || !enLista ? (
+                        {q.tipo_respuesta === 'Área' ? (
+                          <p className="text-xs px-1 py-2" style={{ color: COLORS.subtext }}>Las opciones se toman de las áreas de la empresa.</p>
+                        ) : q.escribiendoDimension || !enLista ? (
                           <div className="flex gap-1.5">
                             <input type="text" value={q.dimension} onChange={(e) => actualizar(q.key, { dimension: e.target.value })} placeholder="Nombre de la nueva dimensión" className="flex-1 min-w-0 px-3 py-2 rounded-lg text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL }} autoFocus={q.escribiendoDimension} />
                             <button type="button" onClick={() => actualizar(q.key, { escribiendoDimension: false, dimension: '' })} className="text-xs font-semibold px-2" style={{ color: COLORS.subtext }}>Lista</button>
@@ -487,6 +506,7 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
         <VistaPreviaEncuesta
           encuesta={{ titulo: datos.titulo || 'Encuesta sin nombre', descripcion: datos.descripcion, anonima: datos.anonima }}
           preguntas={preguntasParaPrevia}
+          empresaId={datos.empresaId}
           onCerrar={() => setVistaPrevia(false)}
         />
       )}

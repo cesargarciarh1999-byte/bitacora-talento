@@ -231,6 +231,17 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
   const porDia = (resumen?.por_dia || []).map((d) => ({ dia: fechaLarga(d.dia).replace(/ de /g, ' '), n: d.n }));
   const dimensiones = [...new Set(encuesta.questions.map((q) => q.dimension).filter(Boolean))];
   const empresaNombre = empresas.find((e) => e.id === encuesta.empresaId)?.nombre || encuesta.empresaNombre;
+  // Participación por área: plantilla de cada área contra respuestas que eligieron esa área.
+  const respuestasArea = Object.fromEntries((resumen?.por_area || []).map((a) => [a.area, a.n]));
+  const filasArea = (resumen?.plantilla_por_area || []).map((a) => ({
+    area: a.area,
+    plantilla: a.n,
+    respuestas: respuestasArea[a.area] || 0,
+  }));
+  const areasConocidas = new Set(filasArea.map((f) => f.area));
+  const otrasRespuestasArea = (resumen?.por_area || []).filter((a) => !areasConocidas.has(a.area));
+  const sinArea = Math.max(0, recibidas - (resumen?.por_area || []).reduce((t, a) => t + a.n, 0));
+
   const colorParticipacion = participacion === null ? COLORS.text : participacion >= metaN ? COLORS.success : participacion >= metaN / 2 ? COLORS.warning : COLORS.danger;
 
   return (
@@ -307,6 +318,36 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
               </>
             )}
           </Tarjeta>
+
+          {resumen?.tiene_area && !cargando && (
+            <Tarjeta titulo="Participación por área" Icon={Users}>
+              <div className="flex flex-col gap-3">
+                {filasArea.map((f) => {
+                  const pct = f.plantilla ? Math.min(100, Math.round((f.respuestas / f.plantilla) * 100)) : 0;
+                  return (
+                    <div key={f.area}>
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="font-semibold">{f.area}</span>
+                        <span style={{ color: COLORS.subtext }}><b style={{ color: COLORS.text }}>{f.respuestas}</b> de {f.plantilla} · {pct}%</span>
+                      </div>
+                      <div className="h-2 rounded-full overflow-hidden" style={{ boxShadow: NEU_INSET }}>
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: pct >= metaN ? COLORS.success : GRADIENT }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {(otrasRespuestasArea.length > 0 || sinArea > 0) && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-4 text-xs" style={{ color: COLORS.subtext }}>
+                  {otrasRespuestasArea.map((a) => <span key={a.area}>{a.area}: <b>{a.n}</b></span>)}
+                  {sinArea > 0 && <span>Sin área (respuestas anteriores a la pregunta): <b>{sinArea}</b></span>}
+                </div>
+              )}
+              <p className="text-[11px] mt-3" style={{ color: COLORS.subtext }}>
+                Aquí solo se cuentan respuestas, nunca qué contestó cada quien. Los resultados por área se mostrarán únicamente en áreas con {MIN_ANONIMATO} respuestas o más.
+              </p>
+            </Tarjeta>
+          )}
 
           <Tarjeta titulo="Ficha de la encuesta" Icon={FileText}>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">

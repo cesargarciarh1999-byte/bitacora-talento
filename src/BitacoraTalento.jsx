@@ -620,8 +620,6 @@ export default function BitacoraTalento({ onSignOut }) {
   const [evaluations, setEvaluations] = useState(initialEvaluations);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
-  const [climaConfirmation, setClimaConfirmation] = useState(null);
-  const [climaLink, setClimaLink] = useState('');
   const [surveys, setSurveys] = useState([]);
   const [cargandoEncuestas, setCargandoEncuestas] = useState(true);
   const [recargaEncuestas, setRecargaEncuestas] = useState(0);
@@ -632,7 +630,6 @@ export default function BitacoraTalento({ onSignOut }) {
   const [previewMode, setPreviewMode] = useState('preview');
   const [respondingEvalId, setRespondingEvalId] = useState(null);
   const [form, setForm] = useState({ employeeId: null, type: 'Autoevaluación', dueDate: '', competencies: Object.fromEntries(COMPETENCIES.map((c) => [c, true])) });
-  const [climaForm, setClimaForm] = useState({ area: '', dueDate: '' });
   const [chartView, setChartView] = useState('dispersion');
   const [insightIndex, setInsightIndex] = useState(0);
 
@@ -739,37 +736,6 @@ export default function BitacoraTalento({ onSignOut }) {
     const emp = EMPLOYEES.find((e2) => e2.id === newEval.employeeId) || { name: '', initials: '', area: '', departamento: '' };
     setConfirmation(`Evaluación enviada a ${emp.name}.`);
     setForm((f) => ({ ...f, dueDate: '' }));
-  }
-  async function handleClimaSubmit(e) {
-    e.preventDefault();
-    if (!climaForm.dueDate || !climaForm.area) return;
-    setClimaConfirmation(null);
-    setClimaLink('');
-    const { data: encuesta, error: encuestaError } = await supabase
-      .from('encuestas')
-      .select('id, empresa_id')
-      .eq('tipo', 'Clima laboral')
-      .eq('empresa_id', climaForm.area)
-      .order('creado_en', { ascending: true })
-      .limit(1)
-      .maybeSingle();
-    if (encuestaError || !encuesta) {
-      setClimaConfirmation('Esta empresa aún no tiene una encuesta de clima configurada.');
-      return;
-    }
-    const { data: envio, error: envioError } = await supabase
-      .from('envios')
-      .insert({ empresa_id: encuesta.empresa_id, encuesta_id: encuesta.id, colaborador_id: null, estado: 'Pendiente', fecha_limite: climaForm.dueDate })
-      .select()
-      .single();
-    if (envioError || !envio) {
-      setClimaConfirmation('No se pudo generar el enlace. Intenta de nuevo.');
-      return;
-    }
-    const link = `${window.location.origin}/responder/${envio.token}`;
-    setClimaLink(link);
-    setClimaConfirmation('Enlace generado correctamente.');
-    setClimaForm((f) => ({ ...f, dueDate: '' }));
   }
   async function handleGuardarPlantilla(s) {
     const nombre = window.prompt('Nombre de la plantilla:', s.title);
@@ -1055,48 +1021,41 @@ export default function BitacoraTalento({ onSignOut }) {
               </div>
             )}
 
-            {evaluationsTab === 'clima' && (
-              <div key="clima" className="q-anim">
-                <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                  <p className="text-sm" style={{ color: COLORS.subtext }}>Envía la encuesta de clima laboral a tu equipo. Los resultados se consultan en el apartado de Resultados.</p>
-                  <GhostButton onClick={() => openPreview(1)} Icon={Eye}>Ver como la verían los colaboradores</GhostButton>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 mb-5 max-w-md">
-                  <KpiCard label="Encuestas activas" value={1} accent={COLORS.dark} />
-                  <KpiCard label="Preguntas" value={CLIMA_PREGUNTAS.length} accent={COLORS.primary} />
-                </div>
-
-                {canEdit ? (
-                  <form onSubmit={handleClimaSubmit} className="max-w-md rounded-2xl p-5 h-fit" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
-                    <p className="text-sm font-bold mb-4">Enviar encuesta de clima</p>
-                    <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Alcance</label>
-                    <select className="w-full mb-4 px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} value={climaForm.area} onChange={(e) => setClimaForm((f) => ({ ...f, area: e.target.value }))}>
-                    <option value="">Selecciona una empresa</option>
-                    {empresasDisponibles.map((emp) => <option key={emp.id} value={emp.id}>{emp.nombre}</option>)}
-                    </select>
-                    <label className="block text-xs font-bold uppercase mb-1.5" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Fecha límite</label>
-                    <input type="date" required className="w-full mb-4 px-3 py-2.5 rounded-xl text-sm focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_INSET }} value={climaForm.dueDate} onChange={(e) => setClimaForm((f) => ({ ...f, dueDate: e.target.value }))} />
-                    <GradientButton type="submit" Icon={Send} full>Enviar encuesta</GradientButton>
-                    {climaConfirmation && (
-                      <div className="mt-3 text-sm px-3 py-2 rounded-xl" style={{ backgroundColor: COLORS.successSoft, color: COLORS.success }}>
-                        <p>{climaConfirmation}</p>
-                        {climaLink && (
-                          <div className="flex items-center gap-2 mt-2">
-                            <input readOnly value={climaLink} className="flex-1 px-2 py-1.5 rounded-lg text-xs" style={{ backgroundColor: '#fff', color: COLORS.text, border: 'none' }} />
-                            <button type="button" onClick={() => navigator.clipboard.writeText(climaLink)} className="text-xs font-bold px-3 py-1.5 rounded-lg text-white shrink-0" style={{ background: GRADIENT }}>Copiar</button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </form>
-                ) : (
-                  <div className="max-w-md rounded-2xl p-5 h-fit flex items-center" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
-                    <p className="text-sm" style={{ color: COLORS.subtext }}>El envío de encuestas está disponible solo para el rol Administrador.</p>
+            {evaluationsTab === 'clima' && (() => {
+              const encuestasClima = surveys.filter((x) => x.type === 'Clima laboral');
+              const activas = encuestasClima.filter((x) => estadoEfectivo(x) === 'Activa').length;
+              return (
+                <div key="clima" className="q-anim">
+                  <p className="text-sm mb-4" style={{ color: COLORS.subtext }}>Encuestas de clima laboral de las empresas seleccionadas. Abre el panel de cada una para compartir su link, ver su avance y cerrarla.</p>
+                  <div className="grid grid-cols-2 gap-4 mb-5 max-w-md">
+                    <KpiCard label="Encuestas activas" value={activas} accent={COLORS.dark} />
+                    <KpiCard label="Encuestas de clima" value={encuestasClima.length} accent={COLORS.primary} />
                   </div>
-                )}
-              </div>
-            )}
+                  {cargandoEncuestas && <p className="text-sm" style={{ color: COLORS.subtext }}>Cargando encuestas...</p>}
+                  {!cargandoEncuestas && encuestasClima.length === 0 && (
+                    <p className="text-sm" style={{ color: COLORS.subtext }}>No hay encuestas de clima para las empresas seleccionadas.</p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {encuestasClima.map((x) => (
+                      <div key={x.id} className="rounded-2xl p-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
+                        <div className="mb-2"><EstadoBadge estado={estadoEfectivo(x)} /></div>
+                        <p className="font-bold">{x.title}</p>
+                        <p className="text-xs mt-1 mb-4" style={{ color: COLORS.subtext }}>{x.empresaNombre} · {x.questions.length} preguntas{x.fechaLimite ? ` · hasta ${formatDate(x.fechaLimite)}` : ''}</p>
+                        <div className="flex flex-wrap gap-2">
+                          {canEdit && <GradientButton onClick={() => { setEvaluationsTab('crear'); setPanelEncuestaId(x.id); setBuilderMode('detalle'); }} Icon={LayoutGrid}>Abrir panel</GradientButton>}
+                          <GhostButton onClick={() => openPreview(x.id)} Icon={Eye}>Vista previa</GhostButton>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {canEdit && (
+                    <button onClick={() => { setEvaluationsTab('crear'); setBuilderMode('form'); }} className="flex items-center gap-1.5 text-sm font-bold mt-5" style={{ color: COLORS.primary }}>
+                      <Plus size={15} /> Crear una encuesta de clima
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {evaluationsTab === 'crear' && canEdit && builderMode === 'lista' && (
               <div key="crear-lista" className="q-anim">
@@ -1561,6 +1520,7 @@ export default function BitacoraTalento({ onSignOut }) {
       <VistaPreviaEncuesta
         encuesta={{ titulo: previewSurvey.title, descripcion: previewSurvey.description, anonima: previewSurvey.anonima !== false }}
         preguntas={previewSurvey.questions.map((q) => ({ id: String(q.id), texto: q.text, tipo_respuesta: TIPO_UI_A_DB[q.type] || q.type, opciones: q.options || null }))}
+        empresaId={previewSurvey.empresaId}
         onCerrar={() => setPreviewSurveyId(null)}
       />
     )}

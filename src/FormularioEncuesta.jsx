@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { supabase } from './supabaseClient';
 import { GRADIENT, GRADIENT_DARK, COLORS } from './tema';
 
 // Pantalla para contestar una encuesta, pregunta por pregunta.
@@ -91,7 +92,13 @@ export function FormularioEncuesta({ encuesta, preguntas, onTerminar, enviando =
             </div>
           )}
 
-          {actual.tipo_respuesta === 'Opción múltiple' && (
+          {actual.tipo_respuesta === 'Área' && (
+            <p className="text-xs -mt-6 mb-6" style={{ color: 'rgba(255,255,255,0.45)' }}>
+              Solo se usa para ver resultados de grupos de 5 personas o más; nunca de forma individual.
+            </p>
+          )}
+
+          {(actual.tipo_respuesta === 'Opción múltiple' || actual.tipo_respuesta === 'Área') && (
             <div className="flex flex-col gap-2.5">
               {(actual.opciones || []).map((opt) => {
                 const selected = respuestas[actual.id] === opt;
@@ -143,9 +150,21 @@ export function PantallaGracias({ anonima = true, children }) {
 }
 
 // Vista previa a pantalla completa, idéntica a la del link. No guarda respuestas.
-export function VistaPreviaEncuesta({ encuesta, preguntas, onCerrar }) {
+export function VistaPreviaEncuesta({ encuesta, preguntas: preguntasBase, empresaId, onCerrar }) {
   const [terminado, setTerminado] = useState(false);
   const [ciclo, setCiclo] = useState(0);
+  const [areas, setAreas] = useState(null);
+
+  // La pregunta de área muestra las áreas reales de la empresa, igual que en el link.
+  const tieneArea = preguntasBase.some((p) => p.tipo_respuesta === 'Área');
+  useEffect(() => {
+    if (!tieneArea || !empresaId) { setAreas(null); return; }
+    supabase.from('areas').select('nombre').eq('empresa_id', empresaId).then(({ data }) => {
+      const nombres = [...new Set((data || []).map((a) => (a.nombre || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+      setAreas([...nombres, 'Prefiero no decirlo']);
+    });
+  }, [tieneArea, empresaId]);
+  const preguntas = preguntasBase.map((p) => (p.tipo_respuesta === 'Área' ? { ...p, opciones: areas || ['Área 1', 'Área 2', 'Prefiero no decirlo'] } : p));
 
   function reiniciar() { setTerminado(false); setCiclo((c) => c + 1); }
 
