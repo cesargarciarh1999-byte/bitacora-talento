@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, LabelList } from 'recharts';
-import { TrendingUp, TrendingDown, Minus, Download, ShieldCheck, MessageSquare, Award, AlertTriangle, Grid3x3, ListChecks, Gauge } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Download, ShieldCheck, MessageSquare, Award, AlertTriangle, Grid3x3, ListChecks, Gauge, Building2 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { COLORS, NEU_RAISED, NEU_SMALL, NEU_INSET, GRADIENT } from './tema';
 
@@ -66,6 +66,36 @@ function BarraDivergente({ p }) {
   );
 }
 
+// Tabla de mapa de calor: filas = dimensiones, columnas = áreas o empresas.
+export function MapaCalor({ celdas, columna, dimensiones }) {
+  const columnas = [...new Set(celdas.map((c) => c[columna]))];
+  const valor = Object.fromEntries(celdas.map((c) => [`${c[columna]}|${c.dimension}`, c.favorable]));
+  return (
+    <div className="overflow-x-auto">
+      <table className="text-xs border-separate" style={{ borderSpacing: 4 }}>
+        <thead>
+          <tr>
+            <th />
+            {columnas.map((a) => <th key={a} className="font-bold px-1 pb-1 text-center align-bottom" style={{ color: COLORS.subtext, minWidth: 72 }}>{a}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {dimensiones.map((d) => (
+            <tr key={d}>
+              <td className="font-semibold pr-2 whitespace-nowrap">{d}</td>
+              {columnas.map((a) => {
+                const v = valor[`${a}|${d}`];
+                const n = nivel(v);
+                return <td key={a} className="text-center font-bold rounded-lg py-2" style={{ background: n.bg, color: n.color }}>{v === undefined ? '—' : `${Math.round(v)}%`}</td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function descargarCSV(encuesta, datos, area) {
   const filas = [['Orden', 'Dimensión', 'Pregunta', 'Tipo', 'Respuestas', 'Promedio', '% Favorable', '% Desfavorable', 'eNPS', 'Distribución']];
   datos.preguntas.forEach((p) => {
@@ -86,7 +116,14 @@ function descargarCSV(encuesta, datos, area) {
   URL.revokeObjectURL(a.href);
 }
 
-export default function ResultadosEncuesta({ encuesta }) {
+// encuesta: una encuesta. grupo (opcional): varias encuestas para analizarlas juntas.
+export default function ResultadosEncuesta({ encuesta, grupo }) {
+  const lista = grupo && grupo.length ? grupo : [encuesta];
+  const multi = lista.length > 1;
+  const ids = lista.map((e) => e.id);
+  const clave = ids.join(',');
+  const desdeClave = lista.map((e) => e.resultadosDesde || '').join(',');
+  encuesta = multi ? { ...lista[0], title: `Análisis conjunto (${lista.map((e) => e.empresaNombre).join(', ')})` } : lista[0];
   const [area, setArea] = useState('');
   const [datos, setDatos] = useState(null);
   const [cargando, setCargando] = useState(true);
@@ -96,19 +133,21 @@ export default function ResultadosEncuesta({ encuesta }) {
   useEffect(() => {
     let vigente = true;
     setCargando(true);
-    supabase.rpc('resultados_encuesta', { p_encuesta: encuesta.id, p_area: area || null }).then(({ data, error }) => {
+    supabase.rpc('resultados_encuestas', { p_encuestas: ids, p_area: area || null }).then(({ data, error }) => {
       if (!vigente) return;
       if (error) console.error(error);
       setDatos(data || null);
       setCargando(false);
     });
     return () => { vigente = false; };
-  }, [encuesta.id, area, encuesta.resultadosDesde]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, area, desdeClave]);
 
   // Periodo anterior: la encuesta más reciente de la misma empresa y tipo creada antes que esta.
   useEffect(() => {
     let vigente = true;
     setAnterior(null);
+    if (multi) return undefined;
     supabase
       .from('encuestas')
       .select('id, titulo, creado_en')
@@ -124,7 +163,8 @@ export default function ResultadosEncuesta({ encuesta }) {
         if (vigente && res && !res.insuficiente) setAnterior({ titulo: prev.titulo, ...res });
       });
     return () => { vigente = false; };
-  }, [encuesta.id, encuesta.empresaId, encuesta.type, encuesta.creadoEn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, encuesta.empresaId, encuesta.type, encuesta.creadoEn, multi]);
 
   const preguntasNumericas = useMemo(() => (datos?.preguntas || []).filter((p) => ['Likert 5 puntos', 'Escala 1-10'].includes(p.tipo) && p.n > 0), [datos]);
   const fortalezas = useMemo(() => [...preguntasNumericas].sort((a, b) => b.favorable - a.favorable).slice(0, 5), [preguntasNumericas]);
@@ -175,7 +215,7 @@ export default function ResultadosEncuesta({ encuesta }) {
   const filtroArea = (
     <div className="flex items-center gap-2 flex-wrap">
       <select value={area} onChange={(e) => setArea(e.target.value)} className="px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL }}>
-        <option value="">Toda la empresa</option>
+        <option value="">{multi ? 'Todas las áreas' : 'Toda la empresa'}</option>
         {areasConResultados.map((a) => <option key={a.area} value={a.area}>{a.area} ({a.n})</option>)}
       </select>
       {cargando && <span className="text-xs" style={{ color: COLORS.subtext }}>Actualizando...</span>}
@@ -214,7 +254,7 @@ export default function ResultadosEncuesta({ encuesta }) {
         <Kpi etiqueta="Índice de clima" valor={datos.indice === null ? '—' : `${Math.round(datos.indice * 10) / 10}%`} color={indiceNivel.color}
           nota={<><span className="font-semibold" style={{ color: indiceNivel.color }}>{indiceNivel.label}</span> · respuestas favorables</>}
           extra={anterior && !area && <div className="mt-1"><Delta actual={datos.indice} anterior={anterior.indice} /> <span className="text-[11px]" style={{ color: COLORS.subtext }}>vs. periodo anterior</span></div>} />
-        <Kpi etiqueta="Respuestas analizadas" valor={datos.n} nota={area ? `Área: ${area}` : 'Toda la empresa'} />
+        <Kpi etiqueta="Respuestas analizadas" valor={datos.n} nota={area ? `Área: ${area}` : multi ? `${lista.length} encuestas · ${new Set(lista.map((e) => e.empresaId)).size} empresas` : 'Toda la empresa'} />
         {preguntaEnps ? (
           <Kpi etiqueta="eNPS" valor={preguntaEnps.enps > 0 ? `+${preguntaEnps.enps}` : preguntaEnps.enps} color={preguntaEnps.enps >= 30 ? COLORS.success : preguntaEnps.enps >= 0 ? COLORS.warning : COLORS.danger}
             nota="% que recomiendan (9-10) menos % que no (1-6)" />
@@ -277,6 +317,36 @@ export default function ResultadosEncuesta({ encuesta }) {
             </Tarjeta>
           ))}
         </div>
+      )}
+
+      {/* Comparación por empresa */}
+      {multi && (datos.empresas || []).length > 0 && (
+        <Tarjeta titulo="Comparación por empresa" Icon={Building2} nota={`Índice de clima de cada empresa. Solo se muestran empresas con ${datos.minimo} respuestas o más.`}>
+          <div className="flex flex-col gap-3 mb-5">
+            {datos.empresas.map((e) => {
+              const n = nivel(e.indice);
+              return (
+                <div key={e.empresa}>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="font-semibold">{e.empresa} <span className="text-xs font-normal" style={{ color: COLORS.subtext }}>· {e.n} respuestas</span></span>
+                    {e.indice === null || e.indice === undefined
+                      ? <span className="text-xs" style={{ color: COLORS.subtext }}>Sin suficientes respuestas</span>
+                      : <span className="font-bold" style={{ color: n.color }}>{Math.round(e.indice * 10) / 10}% · {n.label}</span>}
+                  </div>
+                  <div className="h-2.5 rounded-full overflow-hidden" style={{ boxShadow: NEU_INSET }}>
+                    <div className="h-full rounded-full" style={{ width: `${e.indice || 0}%`, background: n.color }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {(datos.mapa_empresas || []).length > 0 && (
+            <>
+              <p className="text-xs font-bold uppercase mb-2" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Dimensión × empresa</p>
+              <MapaCalor celdas={datos.mapa_empresas} columna="empresa" dimensiones={datos.dimensiones.map((d) => d.dimension)} />
+            </>
+          )}
+        </Tarjeta>
       )}
 
       {/* Mapa de calor */}

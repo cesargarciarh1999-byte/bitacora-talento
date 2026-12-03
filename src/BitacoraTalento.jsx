@@ -628,7 +628,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [recargaEncuestas, setRecargaEncuestas] = useState(0);
   const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
   const [panelEncuestaId, setPanelEncuestaId] = useState(null);
-  const [climaResultadosId, setClimaResultadosId] = useState('');
+  const [climaSeleccion, setClimaSeleccion] = useState([]);
   const [climaVista, setClimaVista] = useState('graficas');
   const [builderMode, setBuilderMode] = useState('lista');
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
@@ -1247,28 +1247,82 @@ export default function BitacoraTalento({ onSignOut }) {
 
             {resultadosReport === 'clima' && (() => {
               const encuestasClima = surveys.filter((x) => x.type === 'Clima laboral' && x.estado !== 'Borrador');
-              const elegida = encuestasClima.find((x) => x.id === climaResultadosId) || encuestasClima[0];
+              const vigentes = climaSeleccion.filter((id) => encuestasClima.some((x) => x.id === id));
+              const seleccion = vigentes.length ? encuestasClima.filter((x) => vigentes.includes(x.id)) : encuestasClima.slice(0, 1);
+              const ids = seleccion.map((x) => x.id);
+              const claveSel = ids.join(',');
+              const empresaRepetida = new Set(seleccion.map((x) => x.empresaId)).size < seleccion.length;
+              const alternar = (id) => {
+                const actual = ids;
+                if (actual.includes(id)) { if (actual.length > 1) setClimaSeleccion(actual.filter((x) => x !== id)); }
+                else setClimaSeleccion([...actual, id]);
+              };
               return (
                 <div key="clima" className="q-anim">
                   {cargandoEncuestas && <p className="text-sm" style={{ color: COLORS.subtext }}>Cargando encuestas...</p>}
                   {!cargandoEncuestas && encuestasClima.length === 0 && (
                     <p className="text-sm" style={{ color: COLORS.subtext }}>No hay encuestas de clima activas o cerradas para las empresas seleccionadas.</p>
                   )}
-                  {elegida && (
+                  {seleccion.length > 0 && (
                     <>
-                      <div className="flex items-center gap-3 mb-5 flex-wrap">
-                        <label className="text-xs font-bold uppercase" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Encuesta</label>
-                        <select value={elegida.id} onChange={(e) => setClimaResultadosId(e.target.value)} className="px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL }}>
-                          {encuestasClima.map((x) => <option key={x.id} value={x.id}>{x.empresaNombre} · {x.title}</option>)}
-                        </select>
-                        <EstadoBadge estado={estadoEfectivo(elegida)} />
-                        <div className="flex gap-2 ml-auto">
+                      <div className="rounded-2xl p-4 mb-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
+                        <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                          <div>
+                            <p className="text-sm font-bold">Encuestas a analizar</p>
+                            <p className="text-xs" style={{ color: COLORS.subtext }}>Selecciona varias para analizar a las empresas juntas como grupo.</p>
+                          </div>
+                          <div className="flex gap-2">
+                            {encuestasClima.length > 1 && seleccion.length < encuestasClima.length && (
+                              <button onClick={() => setClimaSeleccion(encuestasClima.map((x) => x.id))} className="text-xs font-bold" style={{ color: COLORS.primary }}>Seleccionar todas</button>
+                            )}
+                            {seleccion.length > 1 && (
+                              <button onClick={() => setClimaSeleccion([ids[0]])} className="text-xs font-bold" style={{ color: COLORS.subtext }}>Solo una</button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {encuestasClima.map((x) => {
+                            const activa = ids.includes(x.id);
+                            return (
+                              <button
+                                key={x.id}
+                                type="button"
+                                onClick={() => alternar(x.id)}
+                                aria-pressed={activa}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold ${activa ? 'nav-hover' : 'chip-hover'}`}
+                                style={{
+                                  background: activa ? GRADIENT : COLORS.base,
+                                  color: activa ? '#fff' : COLORS.text,
+                                  boxShadow: activa ? GRADIENT_SHADOW : NEU_SMALL,
+                                  transition: 'background 200ms ease, box-shadow 200ms ease, color 200ms ease',
+                                }}
+                              >
+                                <span className="flex items-center justify-center rounded-full" style={{ width: 16, height: 16, background: activa ? 'rgba(255,255,255,0.25)' : 'rgba(32,54,71,0.08)' }}>
+                                  {activa && <CircleCheck size={12} />}
+                                </span>
+                                <span>{x.empresaNombre} · {x.title}</span>
+                                <EstadoBadge estado={estadoEfectivo(x)} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {empresaRepetida && (
+                          <p className="text-xs mt-3 rounded-xl px-3 py-2" style={{ background: COLORS.warningSoft, color: '#7a5510' }}>
+                            Elegiste dos encuestas de la misma empresa: sus respuestas se sumarán como si fueran un solo periodo.
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
+                        <p className="text-sm font-bold">
+                          {seleccion.length > 1 ? `Análisis conjunto · ${seleccion.length} encuestas` : `${seleccion[0].empresaNombre} · ${seleccion[0].title}`}
+                        </p>
+                        <div className="flex gap-2">
                           <Pill active={climaVista === 'graficas'} onClick={() => setClimaVista('graficas')} Icon={BarChart2}>Gráficas</Pill>
                           <Pill active={climaVista === 'analisis'} onClick={() => setClimaVista('analisis')} Icon={ClipboardList}>Análisis y plan de acción</Pill>
                         </div>
                       </div>
-                      {climaVista === 'graficas' && <ResultadosEncuesta key={elegida.id} encuesta={elegida} />}
-                      {climaVista === 'analisis' && <AnalisisEncuesta key={`a-${elegida.id}`} encuesta={elegida} />}
+                      {climaVista === 'graficas' && <ResultadosEncuesta key={claveSel} encuesta={seleccion[0]} grupo={seleccion} />}
+                      {climaVista === 'analisis' && <AnalisisEncuesta key={`a-${claveSel}`} encuesta={seleccion[0]} grupo={seleccion} />}
                     </>
                   )}
                 </div>

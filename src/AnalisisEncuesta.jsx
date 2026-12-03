@@ -78,6 +78,19 @@ export function construirAnalisis({ encuesta, datos, resumen, anterior, catalogo
   (datos.mapa_calor || []).forEach((c) => { (porArea[c.area] = porArea[c.area] || []).push(c.favorable); });
   const areasOrdenadas = Object.entries(porArea).map(([area, v]) => ({ area, favorable: v.reduce((a, b) => a + b, 0) / v.length })).sort((a, b) => a.favorable - b.favorable);
 
+  // Comparación entre empresas (análisis conjunto)
+  const empresasOrdenadas = (datos.empresas || []).filter((e) => e.indice !== null && e.indice !== undefined).sort((x, y) => x.indice - y.indice);
+  const porDimEmp = {};
+  (datos.mapa_empresas || []).forEach((c) => { (porDimEmp[c.dimension] = porDimEmp[c.dimension] || []).push(c); });
+  const brechasEmpresas = Object.entries(porDimEmp)
+    .map(([dimension, celdas]) => {
+      const orden = [...celdas].sort((a, b) => a.favorable - b.favorable);
+      return { dimension, baja: orden[0], alta: orden[orden.length - 1], diferencia: orden[orden.length - 1].favorable - orden[0].favorable };
+    })
+    .filter((b) => b.baja && b.alta && b.baja.empresa !== b.alta.empresa && b.diferencia >= 15)
+    .sort((a, b) => b.diferencia - a.diferencia)
+    .slice(0, 3);
+
   // Opiniones divididas: muchas respuestas a favor y muchas en contra a la vez.
   const divididas = preguntas.filter((p) => p.favorable >= 40 && p.desfavorable >= 30).slice(0, 3);
 
@@ -104,7 +117,7 @@ export function construirAnalisis({ encuesta, datos, resumen, anterior, catalogo
   const parrafos = [];
   const base = [`Con ${datos.n} respuestas`];
   if (participacion !== null) base.push(` (${participacion}% de participación)`);
-  parrafos.push(`${base.join('')}, el índice de clima${encuesta.empresaNombre ? ` de ${encuesta.empresaNombre}` : ''} es de ${Math.round(datos.indice * 10) / 10}% de respuestas favorables, nivel «${indiceNivel.label}».${anterior ? ` Respecto a «${anterior.titulo}» ${datos.indice >= anterior.indice ? 'mejoró' : 'bajó'} ${Math.abs(Math.round(datos.indice - anterior.indice))} puntos.` : ''}`);
+  parrafos.push(`${base.join('')}, el índice de clima${encuesta.grupoNombres ? ` del grupo (${lista(encuesta.grupoNombres)})` : encuesta.empresaNombre ? ` de ${encuesta.empresaNombre}` : ''} es de ${Math.round(datos.indice * 10) / 10}% de respuestas favorables, nivel «${indiceNivel.label}».${anterior ? ` Respecto a «${anterior.titulo}» ${datos.indice >= anterior.indice ? 'mejoró' : 'bajó'} ${Math.abs(Math.round(datos.indice - anterior.indice))} puntos.` : ''}`);
   if (dims.length) {
     const top = mejores.slice(0, 2).map((d) => `${d.dimension} (${pct(d.favorable)})`);
     const bajas = dims.slice(0, 2).map((d) => `${d.dimension} (${pct(d.favorable)})`);
@@ -113,6 +126,11 @@ export function construirAnalisis({ encuesta, datos, resumen, anterior, catalogo
   if (enps) {
     const lectura = enps.enps >= 30 ? 'bueno: hay más promotores que detractores' : enps.enps >= 0 ? 'aceptable, aunque con margen de mejora' : 'preocupante: hay más detractores que promotores';
     parrafos.push(`El eNPS es de ${enps.enps > 0 ? '+' : ''}${enps.enps}, un resultado ${lectura}.`);
+  }
+  if (empresasOrdenadas.length > 1) {
+    const alta = empresasOrdenadas[empresasOrdenadas.length - 1];
+    const baja = empresasOrdenadas[0];
+    parrafos.push(`Por empresa, ${alta.empresa} tiene el índice más alto (${pct(alta.indice)}) y ${baja.empresa} el más bajo (${pct(baja.indice)}).${brechasEmpresas.length ? ` La mayor diferencia entre empresas está en ${brechasEmpresas[0].dimension}: ${brechasEmpresas[0].alta.empresa} ${pct(brechasEmpresas[0].alta.favorable)} vs. ${brechasEmpresas[0].baja.empresa} ${pct(brechasEmpresas[0].baja.favorable)}.` : ''}`);
   }
   if (brechas.length) {
     const b = brechas[0];
@@ -128,11 +146,12 @@ export function construirAnalisis({ encuesta, datos, resumen, anterior, catalogo
     else porAccion.set(a.accion, { ...a, dimension: p.dimension });
   }));
   plan.push(...porAccion.values());
+  if (empresasOrdenadas.length > 1 && empresasOrdenadas[0].indice < 65) plan.push({ accion: `Revisar con la dirección de ${empresasOrdenadas[0].empresa} un plan específico, ya que tiene el índice más bajo del grupo.`, dimension: 'General', responsable: 'Dirección y RH', plazo_dias: 30, indicador: 'Plan específico aprobado' });
   if (areasOrdenadas.length) plan.push({ accion: `Realizar grupos focales en ${areasOrdenadas[0].area} para entender las causas de su resultado.`, dimension: 'General', responsable: 'RH', plazo_dias: 45, indicador: 'Grupos focales realizados' });
   plan.push({ accion: 'Medir el avance con una encuesta de pulso corta enfocada en las dimensiones prioritarias.', dimension: 'General', responsable: 'RH', plazo_dias: 90, indicador: 'Variación del índice en las dimensiones prioritarias' });
   plan.sort((a, b) => (a.plazo_dias || 0) - (b.plazo_dias || 0));
 
-  return { participacion, indiceNivel, enps, prioridades, fortalezas, brechas, areasOrdenadas, divididas, comentarios, temas, advertencias, parrafos, plan };
+  return { participacion, indiceNivel, enps, prioridades, fortalezas, brechas, areasOrdenadas, divididas, comentarios, temas, advertencias, parrafos, plan, empresasOrdenadas, brechasEmpresas };
 }
 
 function imprimir(encuesta, datos, a) {
@@ -142,12 +161,14 @@ function imprimir(encuesta, datos, a) {
 <style>body{font-family:Arial,Helvetica,sans-serif;color:#12232e;margin:32px;font-size:12pt;line-height:1.45}h1{font-size:20pt;margin:0 0 4px}h2{font-size:14pt;margin:22px 0 8px;color:#007cc7}
 .sub{color:#5C7A8A;margin:0 0 16px}table{border-collapse:collapse;width:100%;font-size:10.5pt}td,th{border:1px solid #d5e3e8;padding:6px 8px;vertical-align:top}th{background:#eefbfb;text-align:left}
 .aviso{background:#FBEFD9;padding:8px 10px;border-radius:6px;font-size:10.5pt}li{margin-bottom:6px}@media print{body{margin:0}}</style></head><body>
-<h1>${escapar(encuesta.title)}</h1><p class="sub">${escapar(encuesta.empresaNombre || '')} · Análisis automático generado el ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+<h1>${escapar(encuesta.title)}</h1><p class="sub">${escapar(encuesta.grupoNombres ? `Grupo: ${encuesta.grupoNombres.join(', ')}` : encuesta.empresaNombre || '')} · Análisis automático generado el ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
 ${a.advertencias.map((t) => `<p class="aviso">${escapar(t)}</p>`).join('')}
 <h2>Resumen ejecutivo</h2>${a.parrafos.map((p) => `<p>${escapar(p)}</p>`).join('')}
 <h2>Resultados por dimensión</h2><table><tr><th>Dimensión</th><th>% favorable</th><th>Nivel</th></tr>${filasDims}</table>
 <h2>Prioridades de atención</h2><ol>${a.prioridades.map((p) => `<li><b>${escapar(p.dimension)}</b> — ${pct(p.favorable)} favorable (prioridad ${p.prioridad}).${p.preguntasBajas.length ? ` Reactivos más bajos: ${p.preguntasBajas.map((q) => `«${escapar(q.texto)}» (${pct(q.favorable)})`).join('; ')}.` : ''}</li>`).join('') || '<li>No hay dimensiones por debajo de 65%.</li>'}</ol>
 <h2>Fortalezas</h2><ul>${a.fortalezas.map((f) => `<li><b>${escapar(f.dimension)}</b> — ${pct(f.favorable)} favorable${f.relativa ? ' (la mejor evaluada, aunque aún por debajo del nivel de fortaleza)' : ''}.</li>`).join('')}</ul>
+${a.empresasOrdenadas.length > 1 ? `<h2>Comparación por empresa</h2><table><tr><th>Empresa</th><th>Índice</th><th>Nivel</th></tr>${[...a.empresasOrdenadas].reverse().map((e) => `<tr><td>${escapar(e.empresa)}</td><td style="text-align:right">${pct(e.indice)}</td><td>${nivel(e.indice).label}</td></tr>`).join('')}</table>` : ''}
+${a.brechasEmpresas.length ? `<h2>Diferencias entre empresas</h2><ul>${a.brechasEmpresas.map((b) => `<li><b>${escapar(b.dimension)}</b>: ${escapar(b.alta.empresa)} ${pct(b.alta.favorable)} vs. ${escapar(b.baja.empresa)} ${pct(b.baja.favorable)} (${Math.round(b.diferencia)} puntos).</li>`).join('')}</ul>` : ''}
 ${a.brechas.length ? `<h2>Diferencias entre áreas</h2><ul>${a.brechas.map((b) => `<li><b>${escapar(b.dimension)}</b>: ${escapar(b.alta.area)} ${pct(b.alta.favorable)} vs. ${escapar(b.baja.area)} ${pct(b.baja.favorable)} (${Math.round(b.diferencia)} puntos).</li>`).join('')}</ul>` : ''}
 <h2>Plan de acción sugerido</h2><table><tr><th>Acción</th><th>Dimensión</th><th>Responsable</th><th>Plazo</th><th>Indicador</th></tr>${filasPlan}</table>
 <p class="sub" style="margin-top:18px">Resultados de grupos con menos de ${datos.minimo} respuestas no se muestran para proteger el anonimato.</p>
@@ -171,7 +192,18 @@ function Etiqueta({ texto, color, fondo }) {
   return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase" style={{ background: fondo, color, letterSpacing: '0.05em' }}>{texto}</span>;
 }
 
-export default function AnalisisEncuesta({ encuesta }) {
+// encuesta: una encuesta. grupo (opcional): varias encuestas para analizarlas juntas.
+export default function AnalisisEncuesta({ encuesta: unica, grupo }) {
+  const lista = grupo && grupo.length ? grupo : [unica];
+  const multi = lista.length > 1;
+  const ids = lista.map((e) => e.id);
+  const clave = ids.join(',');
+  const desdeClave = lista.map((e) => e.resultadosDesde || '').join(',');
+  const encuesta = useMemo(() => (multi
+    ? { ...lista[0], title: `Análisis conjunto de clima (${lista.map((e) => e.empresaNombre).join(', ')})`, grupoNombres: [...new Set(lista.map((e) => e.empresaNombre))] }
+    : lista[0]),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [clave]);
   const [datos, setDatos] = useState(null);
   const [resumen, setResumen] = useState(null);
   const [anterior, setAnterior] = useState(null);
@@ -182,19 +214,30 @@ export default function AnalisisEncuesta({ encuesta }) {
     let vigente = true;
     setCargando(true);
     (async () => {
-      const [res, sum, cat, prev] = await Promise.all([
-        supabase.rpc('resultados_encuesta', { p_encuesta: encuesta.id, p_area: null }),
-        supabase.rpc('resumen_encuesta', { p_encuesta: encuesta.id }),
+      const [res, resumenes, cat, prev] = await Promise.all([
+        supabase.rpc('resultados_encuestas', { p_encuestas: ids, p_area: null }),
+        Promise.all(ids.map((id) => supabase.rpc('resumen_encuesta', { p_encuesta: id }))),
         supabase.from('acciones_recomendadas').select('dimension, tipo, accion, responsable, plazo_dias, indicador, orden').eq('activo', true),
-        supabase.from('encuestas').select('id, titulo').eq('empresa_id', encuesta.empresaId).eq('tipo', encuesta.type).lt('creado_en', encuesta.creadoEn).order('creado_en', { ascending: false }).limit(1),
+        multi ? Promise.resolve({ data: [] }) : supabase.from('encuestas').select('id, titulo').eq('empresa_id', encuesta.empresaId).eq('tipo', encuesta.type).lt('creado_en', encuesta.creadoEn).order('creado_en', { ascending: false }).limit(1),
       ]);
+      // Para varias encuestas, la plantilla es la suma de la plantilla de cada empresa (sin repetir empresas).
+      const vistas = new Set();
+      const plantillaTotal = [];
+      resumenes.forEach((r, i) => {
+        if (r.error) console.error(r.error);
+        const emp = lista[i].empresaId;
+        if (vistas.has(emp)) return;
+        vistas.add(emp);
+        plantillaTotal.push(...(r.data?.plantilla_por_area || []));
+      });
+      const sum = { data: { plantilla_por_area: plantillaTotal } };
       let ant = null;
       if (prev.data?.[0]) {
         const r = await supabase.rpc('resultados_encuesta', { p_encuesta: prev.data[0].id, p_area: null });
         if (r.data && !r.data.insuficiente) ant = { titulo: prev.data[0].titulo, ...r.data };
       }
       if (!vigente) return;
-      [res, sum, cat].forEach((x) => x.error && console.error(x.error));
+      [res, cat].forEach((x) => x.error && console.error(x.error));
       setDatos(res.data || null);
       setResumen(sum.data || null);
       setCatalogo(cat.data || []);
@@ -202,7 +245,8 @@ export default function AnalisisEncuesta({ encuesta }) {
       setCargando(false);
     })();
     return () => { vigente = false; };
-  }, [encuesta.id, encuesta.empresaId, encuesta.type, encuesta.creadoEn, encuesta.resultadosDesde]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, desdeClave]);
 
   const analisis = useMemo(() => (datos && !datos.insuficiente ? construirAnalisis({ encuesta, datos, resumen, anterior, catalogo }) : null), [encuesta, datos, resumen, anterior, catalogo]);
 
@@ -290,6 +334,23 @@ export default function AnalisisEncuesta({ encuesta }) {
               ))}
             </div>
           </Seccion>
+
+          {a.empresasOrdenadas.length > 1 && (
+            <Seccion titulo="Comparación por empresa" Icon={GitCompare}>
+              {[...a.empresasOrdenadas].reverse().map((e) => (
+                <div key={e.empresa} className="flex justify-between text-sm mb-1.5">
+                  <span className="font-semibold">{e.empresa}</span>
+                  <span className="font-bold" style={{ color: nivel(e.indice).color }}>{pct(e.indice)} · {nivel(e.indice).label}</span>
+                </div>
+              ))}
+              {a.brechasEmpresas.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-[11px] font-bold uppercase mb-1" style={{ color: COLORS.subtext, letterSpacing: '0.05em' }}>Mayores diferencias entre empresas</p>
+                  {a.brechasEmpresas.map((b) => <p key={b.dimension} className="text-sm mb-1"><b>{b.dimension}:</b> {b.alta.empresa} {pct(b.alta.favorable)} vs. {b.baja.empresa} {pct(b.baja.favorable)}</p>)}
+                </div>
+              )}
+            </Seccion>
+          )}
 
           {(a.brechas.length > 0 || a.divididas.length > 0) && (
             <Seccion titulo="Puntos a investigar" Icon={GitCompare}>
