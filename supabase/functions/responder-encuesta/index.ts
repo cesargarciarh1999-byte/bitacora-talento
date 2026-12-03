@@ -15,6 +15,26 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
+// La fecha límite vale hasta el final de ese día, hora del centro de México.
+function vencio(fecha: string | null | undefined) {
+  if (!fecha) return false;
+  return new Date(`${fecha}T23:59:59-06:00`) < new Date();
+}
+
+// Revisa si un link puede recibir respuestas. Devuelve el error o null si está bien.
+// deno-lint-ignore no-explicit-any
+function validarEnvio(envio: any): { error: string; status: number } | null {
+  const enc = envio.encuestas;
+  if (enc.estado === "Cerrada") return { error: "Esta encuesta ya cerró. ¡Gracias por tu interés!", status: 410 };
+  if (enc.estado === "Borrador") return { error: "Esta encuesta todavía no está disponible.", status: 410 };
+  if (vencio(enc.fecha_limite ?? envio.fecha_limite)) return { error: "Este enlace ya venció", status: 410 };
+  // Los links individuales (de un colaborador) solo se pueden responder una vez.
+  if (envio.colaborador_id && envio.estado === "Completada") {
+    return { error: "Esta evaluación ya fue respondida", status: 410 };
+  }
+  return null;
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -32,17 +52,13 @@ Deno.serve(async (req) => {
 
       const { data: envio, error: envioError } = await supabase
         .from("envios")
-        .select("id, estado, fecha_limite, encuesta_id, encuestas(titulo, descripcion, anonima)")
+        .select("id, estado, fecha_limite, encuesta_id, colaborador_id, encuestas(titulo, descripcion, anonima, estado, fecha_limite)")
         .eq("token", token)
         .maybeSingle();
 
       if (envioError || !envio) return json({ ok: false, error: "Enlace no válido" }, 404);
-      if (envio.fecha_limite && new Date(envio.fecha_limite) < new Date()) {
-        return json({ ok: false, error: "Este enlace ya venció" }, 410);
-      }
-      if (!envio.encuestas.anonima && envio.estado === "Completada") {
-        return json({ ok: false, error: "Esta evaluación ya fue respondida" }, 410);
-      }
+      const invalido = validarEnvio(envio);
+      if (invalido) return json({ ok: false, error: invalido.error }, invalido.status);
 
       const { data: preguntas, error: preguntasError } = await supabase
         .from("preguntas")
@@ -72,17 +88,13 @@ Deno.serve(async (req) => {
 
       const { data: envio, error: envioError } = await supabase
         .from("envios")
-        .select("id, empresa_id, encuesta_id, estado, fecha_limite, encuestas(anonima)")
+        .select("id, empresa_id, encuesta_id, estado, fecha_limite, colaborador_id, encuestas(anonima, estado, fecha_limite)")
         .eq("token", token)
         .maybeSingle();
 
       if (envioError || !envio) return json({ ok: false, error: "Enlace no válido" }, 404);
-      if (envio.fecha_limite && new Date(envio.fecha_limite) < new Date()) {
-        return json({ ok: false, error: "Este enlace ya venció" }, 410);
-      }
-      if (!envio.encuestas.anonima && envio.estado === "Completada") {
-        return json({ ok: false, error: "Esta evaluación ya fue respondida" }, 410);
-      }
+      const invalido = validarEnvio(envio);
+      if (invalido) return json({ ok: false, error: invalido.error }, invalido.status);
 
       const { data: preguntasValidas, error: preguntasError } = await supabase
       .from("preguntas")
@@ -108,7 +120,7 @@ Deno.serve(async (req) => {
       const { error: insertError } = await supabase.from("respuestas").insert(filas);
       if (insertError) return json({ ok: false, error: insertError.message }, 500);
 
-      if (!envio.encuestas.anonima) {
+      if (envio.colaborador_id) {
         await supabase.from("envios").update({ estado: "Completada" }).eq("id", envio.id);
       }
 

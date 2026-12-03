@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient';
 import { COLORS, GRADIENT, GRADIENT_DARK, NEU_RAISED, NEU_SMALL, NEU_INSET, GRADIENT_SHADOW } from './tema';
 import AsistenteEncuesta from './AsistenteEncuesta';
 import { VistaPreviaEncuesta } from './FormularioEncuesta';
+import PanelEncuesta, { EstadoBadge, estadoEfectivo } from './PanelEncuesta';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -226,6 +227,9 @@ function mapEncuesta(e) {
     type: e.tipo,
     description: e.descripcion || '',
     anonima: e.anonima,
+    estado: e.estado || 'Borrador',
+    fechaLimite: e.fecha_limite || null,
+    metaParticipacion: e.meta_participacion || 70,
     creadoEn: e.creado_en,
     empresaId: e.empresa_id,
     empresaNombre: e.empresas?.nombre || '',
@@ -622,6 +626,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [cargandoEncuestas, setCargandoEncuestas] = useState(true);
   const [recargaEncuestas, setRecargaEncuestas] = useState(0);
   const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
+  const [panelEncuestaId, setPanelEncuestaId] = useState(null);
   const [builderMode, setBuilderMode] = useState('lista');
   const [previewSurveyId, setPreviewSurveyId] = useState(null);
   const [previewMode, setPreviewMode] = useState('preview');
@@ -636,7 +641,7 @@ export default function BitacoraTalento({ onSignOut }) {
     setCargandoEncuestas(true);
     supabase
       .from('encuestas')
-      .select('id, titulo, tipo, descripcion, anonima, creado_en, empresa_id, empresas(nombre), preguntas(id, texto, tipo_respuesta, opciones, dimension, orden)')
+      .select('id, titulo, tipo, descripcion, anonima, estado, fecha_limite, meta_participacion, creado_en, empresa_id, empresas(nombre), preguntas(id, texto, tipo_respuesta, opciones, dimension, orden)')
       .in('empresa_id', activeEmpresaIds)
       .order('creado_en', { ascending: false })
       .then(({ data, error }) => {
@@ -1104,15 +1109,16 @@ export default function BitacoraTalento({ onSignOut }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {surveys.map((s) => (
                     <div key={s.id} className="rounded-2xl p-5" style={{ backgroundColor: COLORS.base, boxShadow: NEU_RAISED }}>
+                      <div className="mb-2"><EstadoBadge estado={estadoEfectivo(s)} /></div>
                       <div className="flex items-start justify-between mb-1 gap-2">
-                        <p className="font-bold">{s.title}</p>
+                        <button onClick={() => { setPanelEncuestaId(s.id); setBuilderMode('detalle'); }} className="font-bold text-left hover:underline">{s.title}</button>
                         <button onClick={() => handleDeleteSurvey(s)} title="Eliminar" className="shrink-0"><Trash2 size={15} style={{ color: COLORS.subtext }} /></button>
                       </div>
                       <p className="text-xs mb-2" style={{ color: COLORS.subtext }}>{s.empresaNombre ? `${s.empresaNombre} · ` : ''}{s.type} · {s.questions.length} preguntas{s.anonima ? ' · Anónima' : ''}</p>
                       <p className="text-sm mb-4" style={{ color: COLORS.text }}>{s.description}</p>
                       <div className="flex flex-wrap gap-2">
+                        <GradientButton onClick={() => { setPanelEncuestaId(s.id); setBuilderMode('detalle'); }} Icon={LayoutGrid}>Abrir panel</GradientButton>
                         <GhostButton onClick={() => openPreview(s.id)} Icon={Eye}>Vista previa</GhostButton>
-                        {canEdit && <GhostButton onClick={() => handleGuardarPlantilla(s)} Icon={Copy}>Guardar como plantilla</GhostButton>}
                       </div>
                     </div>
                   ))}
@@ -1120,6 +1126,27 @@ export default function BitacoraTalento({ onSignOut }) {
               </div>
             )}
 
+            {evaluationsTab === 'crear' && canEdit && builderMode === 'detalle' && surveys.find((x) => x.id === panelEncuestaId) && (() => {
+              const enc = surveys.find((x) => x.id === panelEncuestaId);
+              return (
+                <PanelEncuesta
+                  key={enc.id}
+                  encuesta={enc}
+                  empresas={empresasDisponibles}
+                  canEdit={canEdit}
+                  onVolver={() => { setBuilderMode('lista'); setPanelEncuestaId(null); }}
+                  onCambio={() => setRecargaEncuestas((n) => n + 1)}
+                  onVistaPrevia={() => openPreview(enc.id)}
+                  onGuardarPlantilla={() => handleGuardarPlantilla(enc)}
+                />
+              );
+            })()}
+            {evaluationsTab === 'crear' && canEdit && builderMode === 'detalle' && !cargandoEncuestas && !surveys.find((x) => x.id === panelEncuestaId) && (
+              <div className="q-anim">
+                <button onClick={() => setBuilderMode('lista')} className="flex items-center gap-1.5 text-sm font-semibold mb-4" style={{ color: COLORS.subtext }}><ArrowLeft size={14} /> Volver a mis encuestas</button>
+                <p className="text-sm" style={{ color: COLORS.subtext }}>Esta encuesta no pertenece a las empresas seleccionadas.</p>
+              </div>
+            )}
             {evaluationsTab === 'crear' && canEdit && builderMode === 'form' && (
               <AsistenteEncuesta
                 key="asistente"
