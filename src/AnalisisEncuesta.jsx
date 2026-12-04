@@ -193,7 +193,7 @@ function Etiqueta({ texto, color, fondo }) {
 }
 
 // encuesta: una encuesta. grupo (opcional): varias encuestas para analizarlas juntas.
-export default function AnalisisEncuesta({ encuesta: unica, grupo }) {
+export default function AnalisisEncuesta({ encuesta: unica, grupo, puedeExportar = true }) {
   const lista = grupo && grupo.length ? grupo : [unica];
   const multi = lista.length > 1;
   const ids = lista.map((e) => e.id);
@@ -267,9 +267,9 @@ export default function AnalisisEncuesta({ encuesta: unica, grupo }) {
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <p className="text-xs" style={{ color: COLORS.subtext }}>Análisis automático calculado con las respuestas actuales y el catálogo de acciones de RH.</p>
-        <button onClick={() => imprimir(encuesta, datos, a)} className="flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-bold text-white nav-hover" style={{ background: GRADIENT, boxShadow: GRADIENT_SHADOW }}>
+        {puedeExportar && <button onClick={() => imprimir(encuesta, datos, a)} className="flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm font-bold text-white nav-hover" style={{ background: GRADIENT, boxShadow: GRADIENT_SHADOW }}>
           <Printer size={14} /> Descargar reporte (PDF)
-        </button>
+        </button>}
       </div>
 
       {a.advertencias.length > 0 && (

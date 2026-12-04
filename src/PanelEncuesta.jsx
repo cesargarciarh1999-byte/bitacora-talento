@@ -75,7 +75,7 @@ function Dato({ etiqueta, valor, nota, color }) {
   );
 }
 
-export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, onCambio, onVistaPrevia, onGuardarPlantilla }) {
+export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, onCambio, onVistaPrevia, onGuardarPlantilla, puedeExportar = true }) {
   const [envio, setEnvio] = useState(null);
   const [resumen, setResumen] = useState(null);
   const [plantilla, setPlantilla] = useState(null);
@@ -96,19 +96,19 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
   const cargar = useCallback(async () => {
     setCargando(true);
     const hoy = hoyISO();
-    const [envios, res, colabs] = await Promise.all([
+    const [envios, res] = await Promise.all([
       supabase.from('envios').select('id, token, fecha_envio, fecha_limite').eq('encuesta_id', encuesta.id).is('colaborador_id', null).order('fecha_envio', { ascending: false }),
       supabase.rpc('resumen_encuesta', { p_encuesta: encuesta.id }),
-      supabase.from('colaboradores').select('id', { count: 'exact', head: true }).eq('empresa_id', encuesta.empresaId).eq('activo', true),
     ]);
     if (envios.error) console.error(envios.error);
     if (res.error) console.error(res.error);
-    if (colabs.error) console.error(colabs.error);
     // El link oficial es el más reciente que no tenga una fecha límite propia ya vencida.
     const vigente = (envios.data || []).find((e) => !e.fecha_limite || e.fecha_limite >= hoy || encuesta.fechaLimite);
     setEnvio(vigente || null);
     setResumen(res.data || { recibidas: 0, completas: 0, ultima: null, por_dia: [] });
-    setPlantilla(colabs.count ?? null);
+    // Plantilla = colaboradores activos de la empresa (conteo calculado en la base de datos, sin datos personales).
+    const totalPlantilla = (res.data?.plantilla_por_area || []).reduce((t, a) => t + a.n, 0);
+    setPlantilla(totalPlantilla || null);
     setCargando(false);
   }, [encuesta.id, encuesta.empresaId, encuesta.fechaLimite]);
 
@@ -285,8 +285,8 @@ export default function PanelEncuesta({ encuesta, empresas, canEdit, onVolver, o
         ))}
       </div>
 
-      {pestana === 'resultados' && <ResultadosEncuesta encuesta={encuesta} />}
-      {pestana === 'analisis' && <AnalisisEncuesta encuesta={{ ...encuesta, empresaNombre }} />}
+      {pestana === 'resultados' && <ResultadosEncuesta encuesta={encuesta} puedeExportar={puedeExportar} />}
+      {pestana === 'analisis' && <AnalisisEncuesta encuesta={{ ...encuesta, empresaNombre }} puedeExportar={puedeExportar} />}
 
       {pestana === 'resumen' && (
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">

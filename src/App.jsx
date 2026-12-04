@@ -1,14 +1,17 @@
 import { useState, useEffect } from 'react';
-import { supabase } from './supabaseClient';
+import { supabase, tipoEnlaceInicial } from './supabaseClient';
 import BitacoraTalento from './BitacoraTalento.jsx';
 import Login from './Login.jsx';
 import Responder from './Responder.jsx';
+import CrearContrasena from './CrearContrasena.jsx';
 
 const GRADIENT_DARK = 'linear-gradient(160deg, #12232e 0%, #203647 100%)';
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Al llegar desde un correo de invitación o de recuperación, primero se crea la contraseña.
+  const [necesitaContrasena, setNecesitaContrasena] = useState(['invite', 'recovery'].includes(tipoEnlaceInicial));
 
   const path = window.location.pathname;
   const responderMatch = path.match(/^\/responder\/(.+)$/);
@@ -21,7 +24,8 @@ export default function App() {
       setLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, currentSession) => {
+      if (event === 'PASSWORD_RECOVERY') setNecesitaContrasena(true);
       setSession(currentSession);
     });
 
@@ -44,6 +48,18 @@ export default function App() {
 
   if (!session) {
     return <Login />;
+  }
+
+  if (necesitaContrasena) {
+    return (
+      <CrearContrasena
+        tipoEnlace={tipoEnlaceInicial}
+        onListo={() => {
+          setNecesitaContrasena(false);
+          window.history.replaceState(null, '', window.location.pathname);
+        }}
+      />
+    );
   }
 
   return <BitacoraTalento onSignOut={handleSignOut} />;

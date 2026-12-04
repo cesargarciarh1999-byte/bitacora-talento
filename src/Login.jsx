@@ -11,6 +11,18 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [modoRecuperar, setModoRecuperar] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  const enviarRecuperacion = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    setLoading(false);
+    if (err) { setError('No se pudo enviar el correo. Intenta de nuevo en unos minutos.'); return; }
+    setAviso('Si el correo está registrado, te llegará un enlace para crear una nueva contraseña. Revisa también la carpeta de spam.');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -51,6 +63,29 @@ export default function Login() {
           </p>
         </div>
 
+        {modoRecuperar ? (
+          <form onSubmit={enviarRecuperacion} className="flex flex-col gap-4">
+            <p className="text-sm text-center" style={{ color: 'rgba(255,255,255,0.6)' }}>Escribe tu correo y te enviaremos un enlace para crear una nueva contraseña.</p>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none"
+              style={{ backgroundColor: '#eefbfb', boxShadow: NEU_INSET, color: '#12232e' }}
+              placeholder="tu@empresa.com"
+            />
+            <button type="submit" disabled={loading || !!aviso} className="w-full py-3.5 rounded-2xl text-sm font-bold text-white mt-2 disabled:opacity-60" style={{ background: GRADIENT, boxShadow: GRADIENT_SHADOW }}>
+              {loading ? 'Enviando…' : 'Enviar enlace'}
+            </button>
+            {aviso && <p className="text-sm text-center" style={{ color: '#6FBF8F' }}>{aviso}</p>}
+            {error && <p className="text-sm text-center font-medium" style={{ color: '#f87171' }}>{error}</p>}
+            <button type="button" onClick={() => { setModoRecuperar(false); setAviso(''); setError(''); }} className="text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>
+              Volver a iniciar sesión
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label htmlFor="email" className="block text-xs font-semibold mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>
@@ -100,7 +135,11 @@ export default function Login() {
               {error}
             </p>
           )}
+          <button type="button" onClick={() => { setModoRecuperar(true); setError(''); }} className="text-xs font-semibold" style={{ color: 'rgba(255,255,255,0.5)' }}>
+            ¿Olvidaste tu contraseña?
+          </button>
         </form>
+        )}
       </div>
     </div>
   );

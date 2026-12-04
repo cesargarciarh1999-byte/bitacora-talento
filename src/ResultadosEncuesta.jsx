@@ -117,7 +117,7 @@ function descargarCSV(encuesta, datos, area) {
 }
 
 // encuesta: una encuesta. grupo (opcional): varias encuestas para analizarlas juntas.
-export default function ResultadosEncuesta({ encuesta, grupo }) {
+export default function ResultadosEncuesta({ encuesta, grupo, puedeExportar = true }) {
   const lista = grupo && grupo.length ? grupo : [encuesta];
   const multi = lista.length > 1;
   const ids = lista.map((e) => e.id);
@@ -244,9 +244,9 @@ export default function ResultadosEncuesta({ encuesta, grupo }) {
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         {filtroArea}
-        <button onClick={() => descargarCSV(encuesta, datos, area)} className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold ghost-hover" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL }}>
+        {puedeExportar && <button onClick={() => descargarCSV(encuesta, datos, area)} className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold ghost-hover" style={{ backgroundColor: COLORS.base, boxShadow: NEU_SMALL }}>
           <Download size={14} /> Descargar para Excel (CSV)
-        </button>
+        </button>}
       </div>
 
       {/* Indicadores principales */}

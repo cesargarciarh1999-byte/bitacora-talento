@@ -77,7 +77,7 @@ function BotonIcono({ onClick, title, Icon, color, disabled }) {
   );
 }
 
-export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar, onGuardado }) {
+export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar, onGuardado, soloClima = false }) {
   const [paso, setPaso] = useState(0);
   const [plantillas, setPlantillas] = useState([]);
   const [cargandoPlantillas, setCargandoPlantillas] = useState(true);
@@ -97,7 +97,7 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
       .order('creado_en', { ascending: true })
       .then(({ data, error: err }) => {
         if (err) console.error(err);
-        setPlantillas(data || []);
+        setPlantillas((data || []).filter((p) => !soloClima || p.tipo === 'Clima laboral'));
         setCargandoPlantillas(false);
       });
   }, []);
@@ -349,7 +349,7 @@ export default function AsistenteEncuesta({ empresas, empresaInicial, onCancelar
               <div>
                 <label className={etiquetaCampo} style={estiloEtiqueta}>Tipo</label>
                 <select value={datos.tipo} onChange={(e) => { const tipo = e.target.value; setDatos((d) => ({ ...d, tipo, anonima: tipo === 'Clima laboral' ? true : d.anonima })); }} className={campo} style={estiloCampo}>
-                  {TIPOS_ENCUESTA.map((t) => <option key={t}>{t}</option>)}
+                  {TIPOS_ENCUESTA.filter((t) => !soloClima || t === 'Clima laboral').map((t) => <option key={t}>{t}</option>)}
                 </select>
               </div>
             </div>

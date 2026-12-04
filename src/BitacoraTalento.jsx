@@ -6,6 +6,7 @@ import { VistaPreviaEncuesta } from './FormularioEncuesta';
 import PanelEncuesta, { EstadoBadge, estadoEfectivo } from './PanelEncuesta';
 import ResultadosEncuesta from './ResultadosEncuesta';
 import AnalisisEncuesta from './AnalisisEncuesta';
+import CrearContrasena from './CrearContrasena';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -16,7 +17,7 @@ import {
   CircleCheck, Clock, AlertTriangle, Users, TrendingUp,
   ChevronLeft, Grid3x3, Waves, Building2, BarChart2,
   Plus, Trash2, Eye, X, ArrowLeft, ArrowRight, Shield,
-  HeartPulse, Activity, ShieldAlert, ChevronDown, Copy, DatabaseBackup,
+  HeartPulse, Activity, ShieldAlert, ChevronDown, Copy, DatabaseBackup, KeyRound, UserRound,
 } from 'lucide-react';
 
 
@@ -626,6 +627,21 @@ export default function BitacoraTalento({ onSignOut }) {
   }, [activeEmpresaIds]);
   useEffect(() => { if (EMPLOYEES.length > 0 && !EMPLOYEES.some((e) => e.id === selectedEmployeeId)) { setSelectedEmployeeId(EMPLOYEES[0].id); } }, [EMPLOYEES]); 
   const canEdit = activeRole === 'Administrador';
+
+  // Rol real de la persona que inició sesión (lo hace respetar la base de datos; aquí solo se adapta la pantalla).
+  const [perfil, setPerfil] = useState(null);
+  const [cambiandoContrasena, setCambiandoContrasena] = useState(false);
+  useEffect(() => {
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return;
+      const { data } = await supabase.from('usuarios').select('nombre, email, rol').eq('id', user.id).maybeSingle();
+      setPerfil(data || { nombre: user.email, email: user.email, rol: null });
+    });
+  }, []);
+  const esAdmin = perfil?.rol === 'Administrador';
+  const esClima = perfil?.rol === 'Responsable de clima';
+  const navItems = !perfil ? [] : esClima ? NAV_ITEMS.filter((n) => ['evaluaciones', 'resultados'].includes(n.id)) : NAV_ITEMS;
+  const reportTabs = esClima ? REPORT_TABS.filter((t) => t.id === 'clima') : REPORT_TABS;
   const [view, setView] = useState('dashboard');
   const [evaluationsTab, setEvaluationsTab] = useState('desempeno');
   const [saludTab, setSaludTab] = useState('pulso');
@@ -676,6 +692,14 @@ export default function BitacoraTalento({ onSignOut }) {
     const id = setInterval(() => setInsightIndex((i) => (i + 1) % 6), 5000);
     return () => clearInterval(id);
   }, []);
+
+  // El Responsable de clima entra directo a sus encuestas de clima.
+  useEffect(() => {
+    if (!esClima) return;
+    setView((v) => (['evaluaciones', 'resultados'].includes(v) ? v : 'evaluaciones'));
+    setEvaluationsTab((t) => (t === 'desempeno' ? 'clima' : t));
+    setResultadosReport('clima');
+  }, [esClima]);
 
   function handleRoleChange(role) {
     setActiveRole(role);
@@ -838,7 +862,7 @@ export default function BitacoraTalento({ onSignOut }) {
           <p className="text-xs mt-1 font-semibold" style={{ color: COLORS.primaryLight, letterSpacing: '0.1em' }}>DE TALENTO</p>
         </div>
         <nav className="flex md:flex-col md:mt-2 md:px-3 md:gap-1.5 px-2 gap-1 items-center md:items-stretch">
-          {NAV_ITEMS.map(({ id, label, Icon }) => {
+          {navItems.map(({ id, label, Icon }) => {
             const active = view === id;
             return (
               <button key={id} onClick={() => setView(id)} className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold w-full md:justify-start justify-center ${active ? 'nav-hover' : 'sidebar-item'}`}
@@ -936,6 +960,16 @@ export default function BitacoraTalento({ onSignOut }) {
             </div>
           </div>
           <div className="mb-4" />
+          {perfil && (
+            <div className="flex items-center gap-2 px-1 mb-3">
+              <UserRound size={14} style={{ color: COLORS.primaryLight }} className="shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold truncate" style={{ color: 'rgba(255,255,255,0.8)' }}>{perfil.nombre || perfil.email}</p>
+                <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.4)' }}>{perfil.rol || 'Sin rol asignado'}</p>
+              </div>
+            </div>
+          )}
+          {esAdmin && (<>
           <p className="text-[10px] font-bold uppercase mb-2 px-1" style={{ color: 'rgba(255,255,255,0.35)', letterSpacing: '0.1em' }}>Viendo como</p>
           <div className="flex flex-col gap-1.5 mb-3">
             {ROLE_OPTIONS.map((r) => (
@@ -946,7 +980,9 @@ export default function BitacoraTalento({ onSignOut }) {
             ))}
           </div>
           {!canEdit && <p className="text-[10px] px-1 leading-snug" style={{ color: 'rgba(255,255,255,0.4)' }}>Modo de solo lectura: puedes navegar y ver todo, pero no enviar, crear ni eliminar nada.</p>}
-          {canEdit && (
+          </>)}
+          {esClima && <p className="text-[10px] px-1 leading-snug mb-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Tu acceso es para encuestas de clima laboral de todas las empresas.</p>}
+          {canEdit && esAdmin && (
             <button
               type="button"
               onClick={descargarRespaldo}
@@ -958,6 +994,14 @@ export default function BitacoraTalento({ onSignOut }) {
               <DatabaseBackup size={13} /> {descargandoRespaldo ? 'Preparando respaldo...' : 'Descargar respaldo'}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setCambiandoContrasena(true)}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left sidebar-item mt-3"
+            style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.6)' }}
+          >
+            <KeyRound size={13} /> Cambiar contraseña
+          </button>
           {onSignOut && (
             <button
               type="button"
@@ -1054,7 +1098,7 @@ export default function BitacoraTalento({ onSignOut }) {
             <SectionHeader icon={ClipboardList} title="Evaluaciones" subtitle="Envía evaluaciones, revisa el clima laboral, o crea tus propias encuestas." />
 
             <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
-              <Pill active={evaluationsTab === 'desempeno'} onClick={() => setEvaluationsTab('desempeno')} Icon={ClipboardList}>Desempeño</Pill>
+              {!esClima && <Pill active={evaluationsTab === 'desempeno'} onClick={() => setEvaluationsTab('desempeno')} Icon={ClipboardList}>Desempeño</Pill>}
               <Pill active={evaluationsTab === 'clima'} onClick={() => setEvaluationsTab('clima')} Icon={Waves}>Clima laboral</Pill>
               {canEdit && <Pill active={evaluationsTab === 'crear'} onClick={() => setEvaluationsTab('crear')} Icon={Plus}>Crear encuesta/evaluación</Pill>}
             </div>
@@ -1195,6 +1239,7 @@ export default function BitacoraTalento({ onSignOut }) {
               const enc = surveys.find((x) => x.id === panelEncuestaId);
               return (
                 <PanelEncuesta
+                  puedeExportar={esAdmin}
                   key={enc.id}
                   encuesta={enc}
                   empresas={empresasDisponibles}
@@ -1214,6 +1259,7 @@ export default function BitacoraTalento({ onSignOut }) {
             )}
             {evaluationsTab === 'crear' && canEdit && builderMode === 'form' && (
               <AsistenteEncuesta
+                soloClima={esClima}
                 key="asistente"
                 empresas={empresasDisponibles}
                 empresaInicial={activeEmpresaIds[0] || ''}
@@ -1229,7 +1275,7 @@ export default function BitacoraTalento({ onSignOut }) {
             <SectionHeader icon={LineChartIcon} title="Resultados" subtitle="Elige el reporte que quieres consultar." />
 
             <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
-              {REPORT_TABS.map((t) => <Pill key={t.id} active={resultadosReport === t.id} onClick={() => setResultadosReport(t.id)} Icon={t.Icon}>{t.label}</Pill>)}
+              {reportTabs.map((t) => <Pill key={t.id} active={resultadosReport === t.id} onClick={() => setResultadosReport(t.id)} Icon={t.Icon}>{t.label}</Pill>)}
             </div>
 
             {['individual', 'ninebox', 'distribucion', 'area'].includes(resultadosReport) && (
@@ -1372,8 +1418,8 @@ export default function BitacoraTalento({ onSignOut }) {
                           <Pill active={climaVista === 'analisis'} onClick={() => setClimaVista('analisis')} Icon={ClipboardList}>Análisis y plan de acción</Pill>
                         </div>
                       </div>
-                      {climaVista === 'graficas' && <ResultadosEncuesta key={claveSel} encuesta={seleccion[0]} grupo={seleccion} />}
-                      {climaVista === 'analisis' && <AnalisisEncuesta key={`a-${claveSel}`} encuesta={seleccion[0]} grupo={seleccion} />}
+                      {climaVista === 'graficas' && <ResultadosEncuesta key={claveSel} encuesta={seleccion[0]} grupo={seleccion} puedeExportar={esAdmin} />}
+                      {climaVista === 'analisis' && <AnalisisEncuesta key={`a-${claveSel}`} encuesta={seleccion[0]} grupo={seleccion} puedeExportar={esAdmin} />}
                     </>
                   )}
                 </div>
@@ -1620,6 +1666,9 @@ export default function BitacoraTalento({ onSignOut }) {
         )}
       </main>
     </div>
+    {cambiandoContrasena && (
+      <CrearContrasena modo="ventana" onListo={() => setCambiandoContrasena(false)} onCancelar={() => setCambiandoContrasena(false)} />
+    )}
     {previewSurvey && previewMode === 'preview' && (
       <VistaPreviaEncuesta
         encuesta={{ titulo: previewSurvey.title, descripcion: previewSurvey.description, anonima: previewSurvey.anonima !== false }}
