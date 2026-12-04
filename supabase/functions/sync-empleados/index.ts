@@ -73,86 +73,105 @@ async function leerDesdeGoogleSheets(): Promise<FilaFuente[]> {
 // ------------------------------------------------------------------
 // 2. GUARDARLOS EN NUESTRAS TABLAS (no depende de la fuente)
 // ------------------------------------------------------------------
+// Cada persona se identifica por su correo o, si no tiene, por su nombre.
+// Antes se usaba el número de fila, y al ordenar o recortar la hoja se
+// duplicaban personas. Quien ya no está en la hoja queda inactivo (no se borra).
+
+// Mayúsculas, sin acentos, sin puntos ni espacios de más.
+function normalizar(texto: string) {
+  return texto
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\./g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+}
+function claveDe(email: string | null, nombre: string) {
+  const correo = (email ?? "").trim().toLowerCase();
+  return correo ? `correo:${correo}` : `nombre:${normalizar(nombre)}`;
+}
+
 async function sincronizar(filas: FilaFuente[], origen: string) {
-  const resultado = { creados: 0, actualizados: 0, omitidos: 0, errores: [] as string[] };
-  const cacheEmpresas = new Map<string, string>();
+  const resultado = {
+    creados: 0, actualizados: 0, desactivados: 0, omitidos: 0,
+    repetidosEnHoja: 0, errores: [] as string[],
+  };
   const cacheAreas = new Map<string, string>();
   const cacheDepartamentos = new Map<string, string>();
 
+  // Empresas: se comparan sin puntos ni mayúsculas ("AC." = "AC").
+  const { data: empresas, error: errEmpresas } = await supabase.from("empresas").select("id, nombre");
+  if (errEmpresas) throw errEmpresas;
+  const empresaPorNombre = new Map((empresas ?? []).map((e) => [normalizar(e.nombre), e.id as string]));
+
+  // Colaboradores actuales de esta fuente, agrupados por clave.
+  const { data: actuales, error: errActuales } = await supabase
+    .from("colaboradores").select("id, nombre, email").eq("origen", origen);
+  if (errActuales) throw errActuales;
+  const porClave = new Map<string, string>();
+  for (const c of actuales ?? []) {
+    const clave = claveDe(c.email, c.nombre);
+    if (!porClave.has(clave)) porClave.set(clave, c.id);
+    // También por nombre, para encontrar a quien antes no tenía correo.
+    const claveNombre = `nombre:${normalizar(c.nombre)}`;
+    if (!porClave.has(claveNombre)) porClave.set(claveNombre, c.id);
+  }
+
+  const vistos = new Set<string>();
+  const clavesHoja = new Set<string>();
+
   for (const fila of filas) {
     try {
-      // --- empresa ---
-      let empresaId = cacheEmpresas.get(fila.empresa);
+      const clave = claveDe(fila.email, fila.nombre);
+      if (clavesHoja.has(clave)) {
+        resultado.repetidosEnHoja++;
+        resultado.errores.push(`Fila ${fila.origenId}: ${fila.nombre} está repetido en la hoja, se tomó solo una vez.`);
+        continue;
+      }
+      clavesHoja.add(clave);
+
+      const empresaId = empresaPorNombre.get(normalizar(fila.empresa));
       if (!empresaId) {
-        const { data: empresa } = await supabase
-          .from("empresas")
-          .select("id")
-          .ilike("nombre", fila.empresa)
-          .maybeSingle();
-        if (!empresa) {
-          resultado.omitidos++;
-          resultado.errores.push(`Fila ${fila.origenId}: empresa "${fila.empresa}" no existe, se omitió.`);
-          continue;
-        }
-        empresaId = empresa.id;
-        cacheEmpresas.set(fila.empresa, empresaId);
+        resultado.omitidos++;
+        resultado.errores.push(`Fila ${fila.origenId}: empresa "${fila.empresa}" no existe, se omitió.`);
+        continue;
       }
 
-      // --- área (mismo nombre que "Departamento" de la hoja) ---
-      const claveArea = `${empresaId}::${fila.departamento}`;
-      let areaId = cacheAreas.get(claveArea);
-      if (!areaId) {
-        const { data: areaExistente } = await supabase
-          .from("areas")
-          .select("id")
-          .eq("empresa_id", empresaId)
-          .ilike("nombre", fila.departamento)
-          .maybeSingle();
-        if (areaExistente) {
-          areaId = areaExistente.id;
-        } else {
-          const { data: areaNueva, error } = await supabase
-            .from("areas")
-            .insert({ empresa_id: empresaId, nombre: fila.departamento })
-            .select("id")
-            .single();
-          if (error) throw error;
-          areaId = areaNueva.id;
+      // --- área y departamento (mismo nombre que la columna "Área" de la hoja) ---
+      let departamentoId: string | null = null;
+      if (fila.departamento) {
+        const claveArea = `${empresaId}::${normalizar(fila.departamento)}`;
+        let areaId = cacheAreas.get(claveArea);
+        if (!areaId) {
+          const { data: areaExistente } = await supabase
+            .from("areas").select("id").eq("empresa_id", empresaId)
+            .ilike("nombre", fila.departamento).limit(1).maybeSingle();
+          if (areaExistente) {
+            areaId = areaExistente.id;
+          } else {
+            const { data: areaNueva, error } = await supabase
+              .from("areas").insert({ empresa_id: empresaId, nombre: fila.departamento })
+              .select("id").single();
+            if (error) throw error;
+            areaId = areaNueva.id;
+          }
+          cacheAreas.set(claveArea, areaId!);
         }
-        cacheAreas.set(claveArea, areaId);
-      }
-
-      // --- departamento (mismo nombre, ligado al área de arriba) ---
-      const claveDepto = `${areaId}::${fila.departamento}`;
-      let departamentoId = cacheDepartamentos.get(claveDepto);
-      if (!departamentoId) {
-        const { data: deptoExistente } = await supabase
-          .from("departamentos")
-          .select("id")
-          .eq("area_id", areaId)
-          .ilike("nombre", fila.departamento)
-          .maybeSingle();
-        if (deptoExistente) {
-          departamentoId = deptoExistente.id;
-        } else {
-          const { data: deptoNuevo, error } = await supabase
-            .from("departamentos")
-            .insert({ empresa_id: empresaId, area_id: areaId, nombre: fila.departamento })
-            .select("id")
-            .single();
-          if (error) throw error;
-          departamentoId = deptoNuevo.id;
+        const claveDepto = `${areaId}::${normalizar(fila.departamento)}`;
+        departamentoId = cacheDepartamentos.get(claveDepto) ?? null;
+        if (!departamentoId) {
+          const { data: deptoExistente } = await supabase
+            .from("departamentos").select("id").eq("area_id", areaId)
+            .ilike("nombre", fila.departamento).limit(1).maybeSingle();
+          if (deptoExistente) {
+            departamentoId = deptoExistente.id;
+          } else {
+            const { data: deptoNuevo, error } = await supabase
+              .from("departamentos").insert({ empresa_id: empresaId, area_id: areaId, nombre: fila.departamento })
+              .select("id").single();
+            if (error) throw error;
+            departamentoId = deptoNuevo.id;
+          }
+          cacheDepartamentos.set(claveDepto, departamentoId!);
         }
-        cacheDepartamentos.set(claveDepto, departamentoId);
       }
-
-      // --- colaborador (upsert por origen + origen_id) ---
-      const { data: existente } = await supabase
-        .from("colaboradores")
-        .select("id")
-        .eq("origen", origen)
-        .eq("origen_id", fila.origenId)
-        .maybeSingle();
 
       const payload = {
         empresa_id: empresaId,
@@ -160,23 +179,35 @@ async function sincronizar(filas: FilaFuente[], origen: string) {
         nombre: fila.nombre,
         email: fila.email || null,
         puesto: fila.puesto || null,
+        activo: true,
         origen,
-        origen_id: fila.origenId,
+        origen_id: clave,
       };
 
-      if (existente) {
-        const { error } = await supabase.from("colaboradores").update(payload).eq("id", existente.id);
+      const existenteId = porClave.get(clave) ?? porClave.get(`nombre:${normalizar(fila.nombre)}`);
+      if (existenteId && !vistos.has(existenteId)) {
+        const { error } = await supabase.from("colaboradores").update(payload).eq("id", existenteId);
         if (error) throw error;
+        vistos.add(existenteId);
         resultado.actualizados++;
       } else {
-        const { error } = await supabase.from("colaboradores").insert(payload);
+        const { data: nuevo, error } = await supabase.from("colaboradores").insert(payload).select("id").single();
         if (error) throw error;
+        vistos.add(nuevo.id);
         resultado.creados++;
       }
     } catch (err) {
       resultado.omitidos++;
       resultado.errores.push(`Fila ${fila.origenId}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  // Quien ya no está en la hoja (o estaba duplicado) queda inactivo, sin borrarse.
+  const sobrantes = (actuales ?? []).map((c) => c.id).filter((id) => !vistos.has(id));
+  if (filas.length > 0 && sobrantes.length > 0) {
+    const { error } = await supabase.from("colaboradores").update({ activo: false }).in("id", sobrantes);
+    if (error) throw error;
+    resultado.desactivados = sobrantes.length;
   }
 
   return resultado;

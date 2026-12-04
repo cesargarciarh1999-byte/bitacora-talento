@@ -597,6 +597,7 @@ export default function BitacoraTalento({ onSignOut }) {
       .from('colaboradores')
       .select('id, nombre, puesto, email, activo, empresa_id, potencial, departamentos(nombre, areas(nombre))')
       .in('empresa_id', activeEmpresaIds)
+      .eq('activo', true)
       .then(({ data, error }) => {
         if (error) { console.error(error); setEMPLOYEES([]); setCargandoColaboradores(false); return; }
         const mapeados = (data || []).map((c) => {
@@ -784,7 +785,7 @@ export default function BitacoraTalento({ onSignOut }) {
       if (error || !data?.ok) throw error || new Error(data?.error || 'Error desconocido');
       const avisos = (data.errores || []).slice(0, 5);
       window.alert(
-        `Sincronización terminada.\n\nFilas leídas: ${data.total}\nNuevos: ${data.creados ?? 0}\nActualizados: ${data.actualizados ?? 0}\nOmitidos: ${data.omitidos ?? 0}` +
+        `Sincronización terminada.\n\nFilas leídas: ${data.total}\nNuevos: ${data.creados ?? 0}\nActualizados: ${data.actualizados ?? 0}\nDados de baja (ya no están en la hoja o estaban repetidos): ${data.desactivados ?? 0}\nOmitidos: ${data.omitidos ?? 0}` +
         (avisos.length ? `\n\nAvisos:\n- ${avisos.join('\n- ')}${data.errores.length > 5 ? `\n(y ${data.errores.length - 5} más)` : ''}` : '')
       );
       window.location.reload();
