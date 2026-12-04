@@ -6,8 +6,27 @@ import { FichaColaborador, Avatar, nombreBonito, puestoBonito, quitarAcentos } f
 // Organigrama interactivo de colaboradores: organización → empresas → áreas → personas.
 // Cada nivel se despliega al tocar el nodo de arriba, unido con una línea y con animación.
 
-// Un color por empresa, siempre el mismo para la misma empresa.
-const ACENTOS = ['#007cc7', '#2F9E6E', '#7C5CC4', '#D9A441', '#D1495B', '#2BA7B8', '#E07B39', '#5C7A8A'];
+// Color institucional de cada empresa. Las que no estén aquí toman uno de reserva.
+const COLOR_EMPRESA = {
+  SHIP: '#b30b00',
+  SEZA: '#243A85',
+  GSG: '#00365F',
+  AC: '#9651ca',
+  CONSTRUCIVIL: '#2c2c2c',
+  MAQUILA: '#FCBF00',
+};
+const ACENTOS = ['#007cc7', '#2F9E6E', '#D1495B', '#2BA7B8', '#E07B39', '#5C7A8A'];
+const claveEmpresa = (nombre) => (nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+
+// Para texto sobre fondo claro: los colores muy claros (como el amarillo de Maquila) se oscurecen para que se lean.
+function textoLegible(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const luz = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (luz < 0.6) return hex;
+  const mezcla = (c) => Math.round(c * 0.55).toString(16).padStart(2, '0');
+  return `#${mezcla(r)}${mezcla(g)}${mezcla(b)}`;
+}
 const porNombre = (a, b) => a.localeCompare(b, 'es');
 const sinAreaAlFinal = (a, b) => (a.startsWith('Sin ') - b.startsWith('Sin ')) || porNombre(a, b);
 
@@ -31,7 +50,7 @@ function Pila({ personas, color, max = 4 }) {
         <span
           key={p.id}
           className="flex items-center justify-center rounded-full font-bold"
-          style={{ width: 27, height: 27, fontSize: 9.5, letterSpacing: '-0.02em', marginLeft: i ? -8 : 0, background: '#fff', color, border: `1.5px solid ${color}33`, boxShadow: '0 1px 3px rgba(18,35,46,0.12)' }}
+          style={{ width: 27, height: 27, fontSize: 9.5, letterSpacing: '-0.02em', marginLeft: i ? -8 : 0, background: '#fff', color: textoLegible(color), border: `1.5px solid ${color}55`, boxShadow: '0 1px 3px rgba(18,35,46,0.12)' }}
         >
           {p.initials}
         </span>
@@ -74,7 +93,7 @@ function Nodo({ id, titulo, subtitulo, personas, color, activo, atenuado, onClic
       <span className="absolute left-0 top-4 bottom-4 w-1 rounded-r-full" style={{ background: color, opacity: activo ? 1 : 0.55 }} />
       <span className="flex items-start justify-between gap-2">
         <span className="min-w-0">
-          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider" style={{ color }}>
+          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider" style={{ color: textoLegible(color) }}>
             <Icon size={12} /> {subtitulo}
           </span>
           <span className="block font-bold text-sm mt-1 leading-tight truncate" style={{ color: COLORS.text, fontFamily: "'Space Grotesk', sans-serif" }} title={titulo}>
@@ -87,7 +106,7 @@ function Nodo({ id, titulo, subtitulo, personas, color, activo, atenuado, onClic
       </span>
       <span className="flex items-center justify-between mt-3">
         <Pila personas={personas} color={color} />
-        <ChevronRight size={16} className="transition-transform duration-300" style={{ color, transform: activo ? 'rotate(90deg)' : 'none' }} />
+        <ChevronRight size={16} className="transition-transform duration-300" style={{ color: textoLegible(color), transform: activo ? 'rotate(90deg)' : 'none' }} />
       </span>
     </button>
   );
@@ -102,13 +121,13 @@ function Persona({ c, color, onAbrir, indice, contexto }) {
       className="org-nodo flex items-center gap-3 rounded-2xl p-3 text-left w-full transition-transform hover:-translate-y-0.5"
       style={{ backgroundColor: '#fff', boxShadow: NEU_SMALL, animationDelay: `${Math.min(indice, 24) * 22}ms` }}
     >
-      <span className="flex items-center justify-center rounded-full font-bold shrink-0" style={{ width: 38, height: 38, fontSize: 13, background: `${color}1A`, color }}>
+      <span className="flex items-center justify-center rounded-full font-bold shrink-0" style={{ width: 38, height: 38, fontSize: 13, background: `${color}22`, color: textoLegible(color) }}>
         {c.initials}
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-semibold truncate" style={{ color: COLORS.text }} title={nombreBonito(c.name)}>{nombreBonito(c.name)}</span>
         <span className="block text-xs truncate" style={{ color: COLORS.subtext }} title={puestoBonito(c.puesto)}>{puestoBonito(c.puesto)}</span>
-        {contexto && <span className="block text-[11px] truncate mt-0.5 font-medium" style={{ color }}>{contexto}</span>}
+        {contexto && <span className="block text-[11px] truncate mt-0.5 font-medium" style={{ color: textoLegible(color) }}>{contexto}</span>}
       </span>
     </button>
   );
@@ -144,8 +163,9 @@ export default function OrganigramaColaboradores({ colaboradores, empresas, carg
   const activos = useMemo(() => colaboradores.filter((c) => c.activo), [colaboradores]);
 
   const colorEmpresa = useMemo(() => {
-    const ids = [...empresas].sort((a, b) => porNombre(a.nombre, b.nombre)).map((e) => e.id);
-    return Object.fromEntries(ids.map((id, i) => [id, ACENTOS[i % ACENTOS.length]]));
+    let reserva = 0;
+    return Object.fromEntries([...empresas].sort((a, b) => porNombre(a.nombre, b.nombre))
+      .map((e) => [e.id, COLOR_EMPRESA[claveEmpresa(e.nombre)] || ACENTOS[reserva++ % ACENTOS.length]]));
   }, [empresas]);
 
   // Nivel 1: empresas con gente activa.
