@@ -132,14 +132,14 @@ export function FormularioEncuesta({ encuesta, preguntas, onTerminar, enviando =
   );
 }
 
-export function PantallaGracias({ anonima = true, children }) {
+export function PantallaGracias({ anonima = true, titulo = '¡Gracias por responder!', children }) {
   return (
     <div className="min-h-screen flex items-center justify-center px-6" style={{ background: GRADIENT_DARK }}>
       <div className="text-center">
         <div className="mx-auto mb-5 flex items-center justify-center rounded-full" style={{ width: 72, height: 72, background: GRADIENT }}>
           <span style={{ fontSize: 32, color: '#fff' }}>✓</span>
         </div>
-        <h2 className="text-2xl font-bold mb-2" style={{ color: '#fff' }}>¡Gracias por responder!</h2>
+        <h2 className="text-2xl font-bold mb-2" style={{ color: '#fff' }}>{titulo}</h2>
         <p style={{ color: 'rgba(255,255,255,0.6)' }}>
           {anonima ? 'Tus respuestas son anónimas y ayudan a mejorar al equipo.' : 'Tus respuestas ayudan a mejorar al equipo.'}
         </p>

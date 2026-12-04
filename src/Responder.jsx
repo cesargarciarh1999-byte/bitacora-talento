@@ -3,6 +3,16 @@ import { GRADIENT_DARK } from './tema';
 import { FormularioEncuesta, PantallaGracias } from './FormularioEncuesta';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+
+// Marca local (solo en este navegador) para avisar si alguien intenta responder dos veces.
+// No guarda quién respondió ni qué contestó, así que no rompe el anonimato.
+function claveRespondido(token) { return `bitacora:respondido:${token}`; }
+function yaRespondio(token) {
+  try { return !!window.localStorage.getItem(claveRespondido(token)); } catch { return false; }
+}
+function marcarRespondido(token) {
+  try { window.localStorage.setItem(claveRespondido(token), new Date().toISOString()); } catch { /* sin almacenamiento disponible */ }
+}
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export default function Responder({ token }) {
@@ -25,7 +35,7 @@ export default function Responder({ token }) {
         }
         setEncuesta(data.encuesta);
         setPreguntas(data.preguntas);
-        setEstado('listo');
+        setEstado(yaRespondio(token) ? 'ya_respondio' : 'listo');
       })
       .catch(() => {
         setErrorMsg('No se pudo conectar. Revisa tu internet e intenta de nuevo.');
@@ -48,6 +58,7 @@ export default function Responder({ token }) {
         setEstado('error');
         return;
       }
+      marcarRespondido(token);
       setEstado('enviado');
     } catch {
       setErrorMsg('No se pudo conectar. Revisa tu internet e intenta de nuevo.');
@@ -72,6 +83,22 @@ export default function Responder({ token }) {
           <p style={{ color: 'rgba(255,255,255,0.6)' }}>{errorMsg}</p>
         </div>
       </div>
+    );
+  }
+  if (estado === 'ya_respondio') {
+    return (
+      <PantallaGracias anonima={encuesta?.anonima !== false} titulo="Ya respondiste esta encuesta">
+        <p className="text-sm mt-3 max-w-sm mx-auto" style={{ color: 'rgba(255,255,255,0.5)' }}>
+          Desde este dispositivo ya se envió una respuesta. Solo se cuenta una por persona.
+        </p>
+        <button
+          onClick={() => setEstado('listo')}
+          className="mt-8 text-xs font-semibold underline"
+          style={{ color: 'rgba(255,255,255,0.55)' }}
+        >
+          Comparto este dispositivo y otra persona necesita responder
+        </button>
+      </PantallaGracias>
     );
   }
   if (estado === 'enviado') {

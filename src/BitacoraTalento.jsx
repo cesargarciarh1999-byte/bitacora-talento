@@ -324,6 +324,19 @@ function Avatar({ initials, size = 44, gradient = false }) {
   );
 }
 
+// Aviso para pantallas que todavía muestran datos de ejemplo (no conectadas a información real).
+function AvisoDatosEjemplo({ detalle }) {
+  return (
+    <div role="note" className="flex items-start gap-3 rounded-2xl px-4 py-3 mb-6 text-sm" style={{ background: COLORS.warningSoft, color: '#7a5510', border: '1px solid rgba(217,164,65,0.35)' }}>
+      <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+      <p>
+        <b>Datos de ejemplo.</b> Esta pantalla todavía no está conectada a información real; los números son ilustrativos y no deben usarse para tomar decisiones.
+        {detalle ? ` ${detalle}` : ''}
+      </p>
+    </div>
+  );
+}
+
 function SectionHeader({ icon: Icon, title, subtitle, action }) {
   return (
     <div className="flex items-start justify-between mb-7 flex-wrap gap-4">
@@ -933,6 +946,7 @@ export default function BitacoraTalento({ onSignOut }) {
                 <GradientButton onClick={() => setView('evaluaciones')} Icon={Send}>Nueva evaluación</GradientButton>
               )}
             />
+            <AvisoDatosEjemplo detalle="Los resultados reales de clima están en Resultados → Clima laboral." />
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
               <HeroStat icon={HeartPulse} label="Índice de clima" value={CLIMA_INDICE_ACTUAL} suffix="%" accent={GRADIENT} note={`+${CLIMA_INDICE_ACTUAL - CLIMA_INDICE_ANTERIOR} pts vs. trimestre anterior`} />
@@ -1012,6 +1026,7 @@ export default function BitacoraTalento({ onSignOut }) {
               {canEdit && <Pill active={evaluationsTab === 'crear'} onClick={() => setEvaluationsTab('crear')} Icon={Plus}>Crear encuesta/evaluación</Pill>}
             </div>
 
+            {evaluationsTab === 'desempeno' && <AvisoDatosEjemplo detalle="Enviar una evaluación de desempeño todavía no guarda nada; las encuestas de clima sí funcionan." />}
             {evaluationsTab === 'desempeno' && (
               <div key="desempeno" className="grid grid-cols-1 lg:grid-cols-5 gap-5 q-anim">
                 {canEdit && (
@@ -1184,6 +1199,9 @@ export default function BitacoraTalento({ onSignOut }) {
               {REPORT_TABS.map((t) => <Pill key={t.id} active={resultadosReport === t.id} onClick={() => setResultadosReport(t.id)} Icon={t.Icon}>{t.label}</Pill>)}
             </div>
 
+            {['individual', 'ninebox', 'distribucion', 'area'].includes(resultadosReport) && (
+              <AvisoDatosEjemplo detalle="Los resultados reales están en la pestaña Clima laboral." />
+            )}
             {resultadosReport === 'individual' && (
               <div key="individual" className="q-anim">
                 <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
@@ -1451,6 +1469,7 @@ export default function BitacoraTalento({ onSignOut }) {
         {view === 'salud' && (
           <section key="salud" className="q-anim">
             <SectionHeader icon={HeartPulse} title="Salud Emocional" subtitle="Pulso anímico de la organización y prevención de riesgos psicosociales." />
+            <AvisoDatosEjemplo />
 
             <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
               <Pill active={saludTab === 'pulso'} onClick={() => setSaludTab('pulso')} Icon={Activity}>Pulso de la organización</Pill>
