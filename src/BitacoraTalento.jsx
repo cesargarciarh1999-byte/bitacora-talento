@@ -16,7 +16,7 @@ import {
   CircleCheck, Clock, AlertTriangle, Users, TrendingUp,
   ChevronLeft, Grid3x3, Waves, Building2, BarChart2,
   Plus, Trash2, Eye, X, ArrowLeft, ArrowRight, Shield,
-  HeartPulse, Activity, ShieldAlert, ChevronDown, Copy,
+  HeartPulse, Activity, ShieldAlert, ChevronDown, Copy, DatabaseBackup,
 } from 'lucide-react';
 
 
@@ -641,6 +641,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [recargaEncuestas, setRecargaEncuestas] = useState(0);
   const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
   const [panelEncuestaId, setPanelEncuestaId] = useState(null);
+  const [descargandoRespaldo, setDescargandoRespaldo] = useState(false);
   const [climaSeleccion, setClimaSeleccion] = useState([]);
   const [climaVista, setClimaVista] = useState('graficas');
   const [builderMode, setBuilderMode] = useState('lista');
@@ -754,6 +755,26 @@ export default function BitacoraTalento({ onSignOut }) {
     const emp = EMPLOYEES.find((e2) => e2.id === newEval.employeeId) || { name: '', initials: '', area: '', departamento: '' };
     setConfirmation(`Evaluación enviada a ${emp.name}.`);
     setForm((f) => ({ ...f, dueDate: '' }));
+  }
+  // Descarga una copia completa de la base de datos (solo administradores) para guardarla, por ejemplo, en Drive.
+  async function descargarRespaldo() {
+    setDescargandoRespaldo(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('respaldo', { method: 'GET' });
+      if (error || !data?.ok) throw error || new Error(data?.error || 'Error desconocido');
+      const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+      const blob = new Blob([JSON.stringify(data.respaldo, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Respaldo Bitacora de Talento ${fecha}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (err) {
+      console.error(err);
+      window.alert('No se pudo descargar el respaldo. Intenta de nuevo en unos minutos.');
+    } finally {
+      setDescargandoRespaldo(false);
+    }
   }
   async function handleGuardarPlantilla(s) {
     const nombre = window.prompt('Nombre de la plantilla:', s.title);
@@ -925,6 +946,18 @@ export default function BitacoraTalento({ onSignOut }) {
             ))}
           </div>
           {!canEdit && <p className="text-[10px] px-1 leading-snug" style={{ color: 'rgba(255,255,255,0.4)' }}>Modo de solo lectura: puedes navegar y ver todo, pero no enviar, crear ni eliminar nada.</p>}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={descargarRespaldo}
+              disabled={descargandoRespaldo}
+              title="Copia completa de la base de datos. Además se guarda una copia automática cada lunes."
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left sidebar-item mt-3 disabled:opacity-50"
+              style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.6)' }}
+            >
+              <DatabaseBackup size={13} /> {descargandoRespaldo ? 'Preparando respaldo...' : 'Descargar respaldo'}
+            </button>
+          )}
           {onSignOut && (
             <button
               type="button"
