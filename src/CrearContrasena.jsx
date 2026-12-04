@@ -19,7 +19,7 @@ export default function CrearContrasena({ modo = 'pantalla', tipoEnlace = null, 
   const [listo, setListo] = useState(false);
 
   const esInvitacion = tipoEnlace === 'invite';
-  const titulo = modo === 'ventana' ? 'Cambiar contraseña' : esInvitacion ? 'Bienvenida(o) a Bitácora de Talento' : 'Crea una nueva contraseña';
+  const titulo = modo === 'ventana' ? 'Cambiar contraseña' : esInvitacion ? 'Bienvenida(o) a Micelio' : 'Crea una nueva contraseña';
   const subtitulo = modo === 'ventana'
     ? 'Escribe tu nueva contraseña.'
     : esInvitacion

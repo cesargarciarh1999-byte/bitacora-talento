@@ -8,6 +8,7 @@ import ResultadosEncuesta from './ResultadosEncuesta';
 import AnalisisEncuesta from './AnalisisEncuesta';
 import CrearContrasena from './CrearContrasena';
 import DirectorioColaboradores from './DirectorioColaboradores';
+import LogoMicelio from './LogoMicelio';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -805,7 +806,7 @@ export default function BitacoraTalento({ onSignOut }) {
       const blob = new Blob([JSON.stringify(data.respaldo, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `Respaldo Bitacora de Talento ${fecha}.json`;
+      a.download = `Respaldo Micelio ${fecha}.json`;
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (err) {
@@ -872,9 +873,12 @@ export default function BitacoraTalento({ onSignOut }) {
       `}</style>
 
       <aside className="sidebar-fija md:w-64 w-full flex md:flex-col justify-between md:justify-start shrink-0 md:sticky md:top-0 md:h-screen md:overflow-y-auto" style={{ background: GRADIENT_DARK }}>
-        <div className="px-6 py-6 md:pb-3">
-          <p className="font-extrabold text-xl leading-none" style={{ color: '#fff', fontFamily: "'Space Grotesk', sans-serif" }}>Bitácora</p>
-          <p className="text-xs mt-1 font-semibold" style={{ color: COLORS.primaryLight, letterSpacing: '0.1em' }}>DE TALENTO</p>
+        <div className="px-6 py-6 md:pb-3 flex items-center gap-2.5">
+          <LogoMicelio size={34} className="shrink-0" />
+          <div>
+            <p className="font-extrabold text-xl leading-none" style={{ color: '#fff', fontFamily: "'Space Grotesk', sans-serif" }}>micelio</p>
+            <p className="text-[10px] mt-1 font-semibold hidden md:block" style={{ color: COLORS.primaryLight, letterSpacing: '0.1em' }}>LO QUE NOS CONECTA</p>
+          </div>
         </div>
         <nav className="flex md:flex-col md:mt-2 md:px-3 md:gap-1.5 px-2 gap-1 items-center md:items-stretch">
           {navItems.map(({ id, label, Icon }) => {
