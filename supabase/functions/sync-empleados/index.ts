@@ -17,6 +17,14 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+// Permite llamarla desde la plataforma (navegador), además de la terminal.
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+};
+const jsonHeaders = { ...corsHeaders, "Content-Type": "application/json" };
+
 type FilaFuente = {
   origenId: string; // número de fila en la hoja (identificador único de esta fuente)
   nombre: string;
@@ -175,27 +183,28 @@ async function sincronizar(filas: FilaFuente[], origen: string) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const authHeader = req.headers.get("Authorization") ?? "";
   const jwt = authHeader.replace("Bearer ", "");
   const anonClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!);
   const { data: { user } } = await anonClient.auth.getUser(jwt);
   if (!user) {
-    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 401, headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 401, headers: jsonHeaders });
   }
   const { data: perfil } = await supabase.from("usuarios").select("rol").eq("id", user.id).maybeSingle();
   if (!perfil || perfil.rol !== "Administrador") {
-    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 403, headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ ok: false, error: "No autorizado" }), { status: 403, headers: jsonHeaders });
   }
   try {
     const filas = await leerDesdeGoogleSheets();
     const resultado = await sincronizar(filas, "google_sheets");
     return new Response(JSON.stringify({ ok: true, total: filas.length, ...resultado }, null, 2), {
-      headers: { "Content-Type": "application/json" },
+      headers: jsonHeaders,
     });
   } catch (err) {
     return new Response(
       JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }, null, 2),
-      { status: 500, headers: { "Content-Type": "application/json" } }
+      { status: 500, headers: jsonHeaders }
     );
   }
 });

@@ -17,7 +17,7 @@ import {
   CircleCheck, Clock, AlertTriangle, Users, TrendingUp,
   ChevronLeft, Grid3x3, Waves, Building2, BarChart2,
   Plus, Trash2, Eye, X, ArrowLeft, ArrowRight, Shield,
-  HeartPulse, Activity, ShieldAlert, ChevronDown, Copy, DatabaseBackup, KeyRound, UserRound,
+  HeartPulse, Activity, ShieldAlert, ChevronDown, Copy, DatabaseBackup, KeyRound, UserRound, RefreshCw,
 } from 'lucide-react';
 
 
@@ -645,6 +645,7 @@ export default function BitacoraTalento({ onSignOut }) {
   const [mostrarEmpresas, setMostrarEmpresas] = useState(false);
   const [panelEncuestaId, setPanelEncuestaId] = useState(null);
   const [descargandoRespaldo, setDescargandoRespaldo] = useState(false);
+  const [sincronizando, setSincronizando] = useState(false);
   const [climaSeleccion, setClimaSeleccion] = useState([]);
   const [climaVista, setClimaVista] = useState('graficas');
   const [builderMode, setBuilderMode] = useState('lista');
@@ -767,6 +768,27 @@ export default function BitacoraTalento({ onSignOut }) {
     setConfirmation(`Evaluación enviada a ${emp.name}.`);
     setForm((f) => ({ ...f, dueDate: '' }));
   }
+  // Copia a la plataforma los cambios del Google Sheets de colaboradores (solo administradores).
+  async function sincronizarColaboradores() {
+    if (!window.confirm('¿Sincronizar los colaboradores con el Google Sheets? Se actualizarán nombres, puestos, áreas y empresas.')) return;
+    setSincronizando(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('sync-empleados', { method: 'POST' });
+      if (error || !data?.ok) throw error || new Error(data?.error || 'Error desconocido');
+      const avisos = (data.errores || []).slice(0, 5);
+      window.alert(
+        `Sincronización terminada.\n\nFilas leídas: ${data.total}\nNuevos: ${data.creados ?? 0}\nActualizados: ${data.actualizados ?? 0}\nOmitidos: ${data.omitidos ?? 0}` +
+        (avisos.length ? `\n\nAvisos:\n- ${avisos.join('\n- ')}${data.errores.length > 5 ? `\n(y ${data.errores.length - 5} más)` : ''}` : '')
+      );
+      window.location.reload();
+    } catch (err) {
+      console.error(err);
+      window.alert('No se pudo sincronizar. Intenta de nuevo en unos minutos.');
+    } finally {
+      setSincronizando(false);
+    }
+  }
+
   // Descarga una copia completa de la base de datos (solo administradores) para guardarla, por ejemplo, en Drive.
   async function descargarRespaldo() {
     setDescargandoRespaldo(true);
@@ -969,6 +991,18 @@ export default function BitacoraTalento({ onSignOut }) {
           {!canEdit && <p className="text-[10px] px-1 leading-snug" style={{ color: 'rgba(255,255,255,0.4)' }}>Modo de solo lectura: puedes navegar y ver todo, pero no enviar, crear ni eliminar nada.</p>}
           </>)}
           {esClima && <p className="text-[10px] px-1 leading-snug mb-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Tu acceso es para encuestas de clima laboral de todas las empresas.</p>}
+          {canEdit && esAdmin && (
+            <button
+              type="button"
+              onClick={sincronizarColaboradores}
+              disabled={sincronizando}
+              title="Trae los cambios del Google Sheets de colaboradores"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-left sidebar-item mt-3 disabled:opacity-50"
+              style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.6)' }}
+            >
+              <RefreshCw size={13} className={sincronizando ? 'animate-spin' : ''} /> {sincronizando ? 'Sincronizando...' : 'Sincronizar colaboradores'}
+            </button>
+          )}
           {canEdit && esAdmin && (
             <button
               type="button"
