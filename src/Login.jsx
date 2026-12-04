@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from './supabaseClient';
+import { supabase, errorEnlaceInicial } from './supabaseClient';
 
 const GRADIENT = 'linear-gradient(135deg, #007cc7 0%, #4da8da 100%)';
 const GRADIENT_DARK = 'linear-gradient(160deg, #12232e 0%, #203647 100%)';
@@ -11,8 +11,10 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [modoRecuperar, setModoRecuperar] = useState(false);
+  // Si llegó desde un enlace de correo vencido o ya usado, se abre directo la opción para crear contraseña.
+  const [modoRecuperar, setModoRecuperar] = useState(Boolean(errorEnlaceInicial));
   const [aviso, setAviso] = useState('');
+  const [avisoEnlace, setAvisoEnlace] = useState(Boolean(errorEnlaceInicial));
 
   const enviarRecuperacion = async (e) => {
     e.preventDefault();
@@ -65,6 +67,11 @@ export default function Login() {
 
         {modoRecuperar ? (
           <form onSubmit={enviarRecuperacion} className="flex flex-col gap-4">
+            {avisoEnlace && (
+              <p className="text-sm text-center font-medium rounded-2xl px-4 py-3" style={{ color: '#fbbf24', backgroundColor: 'rgba(251,191,36,0.1)' }}>
+                El enlace del correo ya se usó o caducó. No pasa nada: pide uno nuevo aquí abajo.
+              </p>
+            )}
             <p className="text-sm text-center" style={{ color: 'rgba(255,255,255,0.6)' }}>Escribe tu correo y te enviaremos un enlace para crear una nueva contraseña.</p>
             <input
               type="email"
@@ -81,7 +88,7 @@ export default function Login() {
             </button>
             {aviso && <p className="text-sm text-center" style={{ color: '#6FBF8F' }}>{aviso}</p>}
             {error && <p className="text-sm text-center font-medium" style={{ color: '#f87171' }}>{error}</p>}
-            <button type="button" onClick={() => { setModoRecuperar(false); setAviso(''); setError(''); }} className="text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>
+            <button type="button" onClick={() => { setModoRecuperar(false); setAviso(''); setError(''); setAvisoEnlace(false); }} className="text-sm font-semibold" style={{ color: 'rgba(255,255,255,0.55)' }}>
               Volver a iniciar sesión
             </button>
           </form>

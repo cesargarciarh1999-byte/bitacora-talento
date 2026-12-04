@@ -17,4 +17,19 @@ function leerTipoEnlace() {
 }
 export const tipoEnlaceInicial = leerTipoEnlace();
 
+// Si el enlace del correo ya se usó o caducó, Supabase regresa un error en la URL.
+function leerErrorEnlace() {
+  try {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const query = new URLSearchParams(window.location.search);
+    const codigo = hash.get('error_code') || query.get('error_code') || hash.get('error') || query.get('error');
+    if (!codigo) return null;
+    window.history.replaceState(null, '', window.location.pathname);
+    return codigo;
+  } catch {
+    return null;
+  }
+}
+export const errorEnlaceInicial = leerErrorEnlace();
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
