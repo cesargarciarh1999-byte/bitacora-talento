@@ -7,6 +7,7 @@ import PanelEncuesta, { EstadoBadge, estadoEfectivo } from './PanelEncuesta';
 import ResultadosEncuesta from './ResultadosEncuesta';
 import AnalisisEncuesta from './AnalisisEncuesta';
 import CrearContrasena from './CrearContrasena';
+import DirectorioColaboradores from './DirectorioColaboradores';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
@@ -421,6 +422,7 @@ function GradientButton({ onClick, children, Icon, type = 'button', full }) {
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Resumen', Icon: LayoutGrid },
+  { id: 'colaboradores', label: 'Colaboradores', Icon: Users },
   { id: 'evaluaciones', label: 'Evaluaciones', Icon: ClipboardList },
   { id: 'resultados', label: 'Resultados', Icon: LineChartIcon },
   { id: 'salud', label: 'Salud Emocional', Icon: HeartPulse },
@@ -592,7 +594,7 @@ export default function BitacoraTalento({ onSignOut }) {
     setCargandoColaboradores(true);
     supabase
       .from('colaboradores')
-      .select('id, nombre, potencial, departamentos(nombre, areas(nombre))')
+      .select('id, nombre, puesto, email, activo, empresa_id, potencial, departamentos(nombre, areas(nombre))')
       .in('empresa_id', activeEmpresaIds)
       .then(({ data, error }) => {
         if (error) { console.error(error); setEMPLOYEES([]); setCargandoColaboradores(false); return; }
@@ -606,6 +608,10 @@ export default function BitacoraTalento({ onSignOut }) {
             departamento: c.departamentos?.nombre || 'Sin departamento',
             initials: iniciales,
             potencial: c.potencial ?? 5,
+            puesto: c.puesto || '',
+            email: c.email || '',
+            activo: c.activo !== false,
+            empresaId: c.empresa_id,
           };
         });
         setEMPLOYEES(mapeados);
@@ -1110,6 +1116,13 @@ export default function BitacoraTalento({ onSignOut }) {
                 </div>
               </div>
             </div>
+          </section>
+        )}
+
+        {view === 'colaboradores' && esAdmin && (
+          <section key="colaboradores" className="q-anim">
+            <SectionHeader icon={Users} title="Colaboradores" subtitle="Personas de las empresas activas en el selector. Filtra por área o busca por nombre, puesto o correo." />
+            <DirectorioColaboradores colaboradores={EMPLOYEES} empresas={empresasDisponibles} cargando={cargandoColaboradores} />
           </section>
         )}
 
