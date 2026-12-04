@@ -7,7 +7,7 @@ import PanelEncuesta, { EstadoBadge, estadoEfectivo } from './PanelEncuesta';
 import ResultadosEncuesta from './ResultadosEncuesta';
 import AnalisisEncuesta from './AnalisisEncuesta';
 import CrearContrasena from './CrearContrasena';
-import DirectorioColaboradores from './DirectorioColaboradores';
+import OrganigramaColaboradores from './OrganigramaColaboradores';
 import LogoMicelio from './LogoMicelio';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -1126,8 +1126,8 @@ export default function BitacoraTalento({ onSignOut }) {
 
         {view === 'colaboradores' && esAdmin && (
           <section key="colaboradores" className="q-anim">
-            <SectionHeader icon={Users} title="Colaboradores" subtitle="Personas de las empresas activas en el selector. Filtra por área o busca por nombre, puesto o correo." />
-            <DirectorioColaboradores colaboradores={EMPLOYEES} empresas={empresasDisponibles} cargando={cargandoColaboradores} />
+            <SectionHeader icon={Users} title="Colaboradores" subtitle="Organigrama de las empresas activas en el selector. Toca una empresa, luego un área, y abre la ficha de cada persona." />
+            <OrganigramaColaboradores colaboradores={EMPLOYEES} empresas={empresasDisponibles} cargando={cargandoColaboradores} />
           </section>
         )}
 

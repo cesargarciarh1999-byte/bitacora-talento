@@ -7,12 +7,12 @@ import { COLORS, GRADIENT, GRADIENT_SHADOW, NEU_RAISED, NEU_SMALL, NEU_INSET } f
 // Dos vistas (lista y estructura empresa → área → departamento), filtros combinables,
 // orden por columna y una ficha individual al dar clic en una persona.
 
-function quitarAcentos(t) { return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
-function nombreBonito(t) {
+export function quitarAcentos(t) { return (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+export function nombreBonito(t) {
   // Los nombres vienen en mayúsculas desde el Sheets; se muestran con mayúscula inicial.
   return (t || '').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, esp, letra) => esp + letra.toUpperCase());
 }
-function puestoBonito(t) { return t ? nombreBonito(t).replace(/\.$/, '') : '—'; }
+export function puestoBonito(t) { return t ? nombreBonito(t).replace(/\.$/, '') : '—'; }
 function contar(lista, clave) {
   const conteo = {};
   lista.forEach((c) => { conteo[clave(c)] = (conteo[clave(c)] || 0) + 1; });
@@ -53,7 +53,7 @@ function Selector({ id, etiqueta, valor, onChange, opciones, todas }) {
   );
 }
 
-function Avatar({ c, size = 30 }) {
+export function Avatar({ c, size = 30 }) {
   return (
     <span className="flex items-center justify-center rounded-full font-bold shrink-0" style={{ width: size, height: size, fontSize: size * 0.37, background: 'rgba(0,124,199,0.12)', color: COLORS.primary }}>
       {c.initials}
@@ -68,7 +68,7 @@ const ESTADO_ENVIO = {
 };
 
 // Ficha individual: panel lateral con los datos de la persona y lo que se le ha enviado.
-function FichaColaborador({ c, empresa, onCerrar, onFiltrar }) {
+export function FichaColaborador({ c, empresa, onCerrar, onFiltrar }) {
   const [envios, setEnvios] = useState(null);
   const [telefono, setTelefono] = useState('');
   const cerrarRef = useRef(null);
