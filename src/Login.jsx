@@ -4,6 +4,29 @@ import LogoMicelio from './LogoMicelio';
 
 const GRADIENT = 'linear-gradient(135deg, #007cc7 0%, #4da8da 100%)';
 const GRADIENT_DARK = 'linear-gradient(160deg, #12232e 0%, #203647 100%)';
+// Logos de las empresas del grupo (blancos, fondo transparente). La altura compensa la forma:
+// los anchos se ven más bajos y los verticales más altos, para que todos pesen parecido.
+const LOGOS_EMPRESAS = [
+  { src: '/logos/seza.png', nombre: 'Grupo SEZA', alto: 32 },
+  { src: '/logos/gsg.png', nombre: 'GSG Logística', alto: 44 },
+  { src: '/logos/ship.png', nombre: 'SHIP', alto: 26 },
+  { src: '/logos/ac.png', nombre: 'Dar es lo que quiero', alto: 45 },
+  { src: '/logos/construcivil.png', nombre: 'Construcivil', alto: 46 },
+  { src: '/logos/maquila.png', nombre: 'Arte & Estilo', alto: 32 },
+];
+
+function LogosEmpresas({ claro = false, escala = 1 }) {
+  return (
+    <ul className="logos-empresas flex flex-wrap items-center gap-x-7 gap-y-4" aria-label="Empresas del grupo" data-claro={claro || undefined}>
+      {LOGOS_EMPRESAS.map((l) => (
+        <li key={l.src} className="flex items-center">
+          <img src={l.src} alt={l.nombre} title={l.nombre} style={{ height: Math.round(l.alto * escala), width: 'auto' }} draggable="false" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const GRADIENT_SHADOW = '0 10px 22px rgba(0,124,199,0.35)';
 const NEU_INSET = 'inset 4px 4px 9px rgba(32,54,71,0.14), inset -4px -4px 9px rgba(255,255,255,0.75)';
 const TEXTO = '#12232e';
@@ -50,6 +73,10 @@ export default function Login() {
         @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
         @keyframes giroRed { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .logo-giro { animation: giroRed 60s linear infinite; transform-origin: 50% 50%; }
+        .logos-empresas img { opacity: 0.85; transition: opacity .25s, transform .25s; }
+        .logos-empresas img:hover { opacity: 1; transform: translateY(-1px); }
+        .logos-empresas[data-claro] img { filter: brightness(0); opacity: 0.45; }
+        .logos-empresas[data-claro] img:hover { opacity: 0.7; }
         @media (prefers-reduced-motion: reduce) { .logo-giro { animation: none; } }
       `}</style>
 
@@ -64,7 +91,10 @@ export default function Login() {
           <h2 className="text-5xl font-bold leading-tight" style={{ fontFamily: "'Space Grotesk', sans-serif", letterSpacing: '-0.02em' }}>Lo que nos conecta.</h2>
           <p className="text-base leading-relaxed" style={{ color: '#C9DCE6', maxWidth: 400 }}>Clima laboral, evaluaciones y bienestar de todo el grupo en un solo lugar.</p>
         </div>
-        <p className="relative text-sm" style={{ color: '#9FBCCB' }}>Evolución · Profesionalización · Cultura</p>
+        <div className="relative flex flex-col gap-5">
+          <p className="text-sm" style={{ color: '#9FBCCB' }}>Evolución · Profesionalización · Cultura</p>
+          <LogosEmpresas />
+        </div>
       </div>
 
       {/* Formulario */}
@@ -165,6 +195,11 @@ export default function Login() {
               </button>
             </form>
           )}
+
+          {/* En celular el panel oscuro no aparece: los logos van al pie del formulario. */}
+          <div className="md:hidden mt-10 pt-6 flex justify-center" style={{ borderTop: '1px solid rgba(18,35,46,0.08)' }}>
+            <LogosEmpresas claro escala={0.68} />
+          </div>
         </div>
       </div>
     </div>
