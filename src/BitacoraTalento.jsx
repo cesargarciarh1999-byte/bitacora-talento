@@ -8,6 +8,7 @@ import ResultadosEncuesta from './ResultadosEncuesta';
 import AnalisisEncuesta from './AnalisisEncuesta';
 import CrearContrasena from './CrearContrasena';
 import OrganigramaColaboradores from './OrganigramaColaboradores';
+import PruebasPsicometricas from './PruebasPsicometricas';
 import LogoMicelio from './LogoMicelio';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -15,7 +16,7 @@ import {
   ComposedChart, Line, ScatterChart, Scatter, Cell, ReferenceArea, PieChart, Pie,
 } from 'recharts';
 import {
-  LayoutGrid, ClipboardList, LineChart as LineChartIcon, Send,
+  LayoutGrid, ClipboardList, Brain, LineChart as LineChartIcon, Send,
   CircleCheck, Clock, AlertTriangle, Users, TrendingUp,
   ChevronLeft, Grid3x3, Waves, Building2, BarChart2,
   Plus, Trash2, Eye, X, ArrowLeft, ArrowRight, Shield,
@@ -427,6 +428,7 @@ const NAV_ITEMS = [
   { id: 'evaluaciones', label: 'Evaluaciones', Icon: ClipboardList },
   { id: 'resultados', label: 'Resultados', Icon: LineChartIcon },
   { id: 'salud', label: 'Salud Emocional', Icon: HeartPulse },
+  { id: 'psicometria', label: 'Pruebas psicométricas', Icon: Brain },
 ];
 const REPORT_TABS = [
   { id: 'individual', label: 'Individual', Icon: Users },
@@ -1576,6 +1578,13 @@ export default function BitacoraTalento({ onSignOut }) {
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {view === 'psicometria' && esAdmin && (
+          <section key="psicometria" className="q-anim">
+            <SectionHeader icon={Brain} title="Pruebas psicométricas" subtitle="Catálogo de pruebas, aplicación a candidatos y colaboradores, y resultados confidenciales." />
+            <PruebasPsicometricas />
           </section>
         )}
 
